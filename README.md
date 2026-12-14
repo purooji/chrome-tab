@@ -26,26 +26,34 @@
 - pnpm（corepackで有効化：`corepack enable && corepack use pnpm@10`）
 - Docker（Phase 4でSupabase CLIのローカル起動に使用。拡張機能自体の開発には不要）
 
-### コマンド
+### 初回セットアップ
 
 ```bash
-pnpm install       # 依存関係のインストール
-pnpm dev           # apps/extension を開発モードで起動（Chromeが立ち上がる）
-pnpm build         # apps/extension を本番ビルド
-pnpm lint          # Biomeでlintチェック
-pnpm format        # Biomeで整形
-pnpm test          # ユニットテスト（Vitest）
-pnpm typecheck     # 型チェック（tsc）
+make setup   # 依存関係インストール + ローカルSupabase起動 + マイグレーション適用
+```
+
+### コマンド（`make`でもpnpm/supabaseを直接呼んでもどちらでも可）
+
+```bash
+make dev / pnpm dev           # apps/extension を開発モードで起動（Chromeが立ち上がる）
+make dev-web / pnpm dev:web   # apps/web を開発モードで起動
+make check                    # lint + typecheck + test + build をまとめて実行（CIと同じ内容）
+make lint / pnpm lint         # Biomeでlintチェック
+make test / pnpm test         # ユニットテスト（Vitest）
+make build / pnpm build       # 本番ビルド
 ```
 
 `pnpm dev` / `pnpm build` はWXTの仕様上 `apps/extension/entrypoints/` に実ファイルが無いと動かない。現時点（Phase 1）ではまだ機能実装前のため未配置で、Phase 1の実装が進み次第動くようになる。
 
-### ローカルSupabaseの動作確認
+### ローカルSupabase
 
 ```bash
-supabase start      # ローカルスタックを起動（初回はDockerイメージ取得で数分かかる）
-supabase status      # API URL / anon key などを再表示
-supabase stop        # 使い終わったら停止
+make db-start   # ローカルスタックを起動（初回はDockerイメージ取得で数分かかる）
+make db-status  # API URL / anon key などを再表示
+make db-stop    # 使い終わったら停止
+
+make db-reset   # マイグレーションを追加した後：ローカルDBを作り直して全部再適用（既存データは消える）
+make db-up      # マイグレーションを追加した後：差分だけ適用（既存データは残る）
 ```
 
 起動すると表示される `API URL` と `anon key` は `.env.example` の値と同じ（全環境共通の固定デモ値）。Studio（管理画面）は `http://127.0.0.1:54323` で確認できる。
