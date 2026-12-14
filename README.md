@@ -34,12 +34,25 @@ pnpm dev           # apps/extension を開発モードで起動（Chromeが立�
 pnpm build         # apps/extension を本番ビルド
 pnpm lint          # Biomeでlintチェック
 pnpm format        # Biomeで整形
-pnpm test          # apps/extension のユニットテスト（Vitest）
+pnpm test          # ユニットテスト（Vitest）
+pnpm typecheck     # 型チェック（tsc）
 ```
+
+`pnpm dev` / `pnpm build` はWXTの仕様上 `apps/extension/entrypoints/` に実ファイルが無いと動かない。現時点（Phase 1）ではまだ機能実装前のため未配置で、Phase 1の実装が進み次第動くようになる。
+
+### ローカルSupabaseの動作確認
+
+```bash
+supabase start      # ローカルスタックを起動（初回はDockerイメージ取得で数分かかる）
+supabase status      # API URL / anon key などを再表示
+supabase stop        # 使い終わったら停止
+```
+
+起動すると表示される `API URL` と `anon key` は `.env.example` の値と同じ（全環境共通の固定デモ値）。Studio（管理画面）は `http://127.0.0.1:54323` で確認できる。
 
 ## フェーズ計画
 
-- **Phase 1（進行中）**：モノレポ・WXT・Tailwind・shadcn/ui・zodスキーマ・Vitest・Biome・CIの土台構築
+- **Phase 1（進行中）**：モノレポ・WXT・Tailwind・shadcn/ui・Vitest・Biome・CI・ローカルSupabaseの土台構築
 - **Phase 2**：Dexie（ログ）、Fuse.js + cmdk（検索）、dnd-kit、react-virtual、Recharts（ダッシュボード）
 - **Phase 3**：PostHog導入（匿名IDと機能利用イベントのみ送信。URLは送らない）
 - **Phase 4**：Supabase導入（匿名ログイン→Googleログイン、presetsテーブル + RLS、LLMプロキシ用Edge Functions）
