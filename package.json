@@ -6,9 +6,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter ./apps/extension dev",
+    "dev": "corepack pnpm --filter ./apps/extension dev",
     "build": "pnpm --filter ./apps/extension build",
-    "test": "pnpm -r run test",
+    "test": "corepack pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome check .",
     "format": "biome format --write ."
