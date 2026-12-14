@@ -6,7 +6,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "[ -z \"$(find src -name '*.ts' -o -name '*.tsx' 2>/dev/null)\" ] && echo 'no sources yet' || tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {

@@ -10,16 +10,16 @@ URL・タイトルなどの閲覧データはサーバーに送らない方針�
 
 ## テーブル：`tabEvents`
 
-| フィールド | 型 | 備考 |
-|---|---|---|
-| `id` | `number`（自動採番） | Dexieの`++id`
-| `url` | `string` | 正規化済みURL（`utils/url.ts`の`normalizeUrl`を再利用） |
-| `domain` | `string` | ホスト名 |
-| `groupKey` | `string` | ドメイン＋パス先頭（類似タブ判定と同じロジックを再利用） |
-| `title` | `string` | タブのタイトル |
-| `openedAt` | `number`（epoch ms） | タブを開いた時刻。`tab.lastAccessed`は使わず自前で記録 |
-| `closedAt` | `number \| null` | タブを閉じた時刻。開いている間は`null` |
-| `sessionId` | `string` | 「ひとまとまりに開かれたタブ群」をまとめるID（提案機能で使う。下記参照） |
+| フィールド  | 型                   | 備考                                                                     |
+| ----------- | -------------------- | ------------------------------------------------------------------------ |
+| `id`        | `number`（自動採番） | Dexieの`++id`                                                            |
+| `url`       | `string`             | 正規化済みURL（`utils/url.ts`の`normalizeUrl`を再利用）                  |
+| `domain`    | `string`             | ホスト名                                                                 |
+| `groupKey`  | `string`             | ドメイン＋パス先頭（類似タブ判定と同じロジックを再利用）                 |
+| `title`     | `string`             | タブのタイトル                                                           |
+| `openedAt`  | `number`（epoch ms） | タブを開いた時刻。`tab.lastAccessed`は使わず自前で記録                   |
+| `closedAt`  | `number \| null`     | タブを閉じた時刻。開いている間は`null`                                   |
+| `sessionId` | `string`             | 「ひとまとまりに開かれたタブ群」をまとめるID（提案機能で使う。下記参照） |
 
 Dexieのインデックス定義イメージ：
 
