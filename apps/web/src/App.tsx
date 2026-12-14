@@ -7,18 +7,8 @@ export function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (data.session) {
-        setSession(data.session);
-        setLoading(false);
-        return;
-      }
-      // 初回アクセス時は匿名セッションを自動作成する
-      const { data: anon, error } = await supabase.auth.signInAnonymously();
-      if (error) {
-        console.error(error);
-      }
-      setSession(anon.session ?? null);
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
       setLoading(false);
     });
 
@@ -30,8 +20,7 @@ export function App() {
   }, []);
 
   const handleGoogleLogin = async () => {
-    // 匿名セッションをGoogleアカウントにリンクして本登録にアップグレードする
-    const { error } = await supabase.auth.linkIdentity({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin },
     });
@@ -53,29 +42,23 @@ export function App() {
     );
   }
 
-  const isAnonymous = session?.user?.is_anonymous ?? true;
-
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
-      <h1 className="text-2xl font-bold">Tab Tidy</h1>
-      {isAnonymous ? (
+      {session ? (
         <>
-          <p className="text-sm text-gray-500">まだログインしていません（匿名セッション）</p>
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="rounded-md bg-black px-4 py-2 text-white"
-          >
-            Googleでログイン
-          </button>
-        </>
-      ) : (
-        <>
-          <p className="text-sm text-gray-500">ログイン中：{session?.user?.email}</p>
+          <p className="text-sm text-gray-500">ログイン中：{session.user.email}</p>
           <button type="button" onClick={handleLogout} className="rounded-md border px-4 py-2">
             ログアウト
           </button>
         </>
+      ) : (
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          className="rounded-md bg-black px-4 py-2 text-white"
+        >
+          Googleでログイン
+        </button>
       )}
     </main>
   );
