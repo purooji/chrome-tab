@@ -16,14 +16,14 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 
 ### `presets`
 
-| カラム | 型 | 制約 | 備考 |
-|---|---|---|---|
-| `id` | `uuid` | PK, default `gen_random_uuid()` | |
-| `user_id` | `uuid` | FK → `auth.users.id`, NOT NULL | |
-| `name` | `text` | NOT NULL | 例：「授業用」 |
-| `urls` | `jsonb` | NOT NULL, default `'[]'` | 文字列配列。順序を保持する |
-| `created_at` | `timestamptz` | NOT NULL, default `now()` | |
-| `updated_at` | `timestamptz` | NOT NULL, default `now()` | 更新時にトリガーで更新 |
+| カラム       | 型            | 制約                            | 備考                       |
+| ------------ | ------------- | ------------------------------- | -------------------------- |
+| `id`         | `uuid`        | PK, default `gen_random_uuid()` |                            |
+| `user_id`    | `uuid`        | FK → `auth.users.id`, NOT NULL  |                            |
+| `name`       | `text`        | NOT NULL                        | 例：「授業用」             |
+| `urls`       | `jsonb`       | NOT NULL, default `'[]'`        | 文字列配列。順序を保持する |
+| `created_at` | `timestamptz` | NOT NULL, default `now()`       |                            |
+| `updated_at` | `timestamptz` | NOT NULL, default `now()`       | 更新時にトリガーで更新     |
 
 `urls`を`jsonb`配列にする理由：MVPでは「URLのリストを順番通りに開く」以外の要件が無いため、別テーブルに正規化するより単純な配列で十分。将来的に「URLごとのメモ」等が必要になったら正規化を検討する。
 
