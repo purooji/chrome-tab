@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"Tab Tidy","description":"Tame tab overload: presets, duplicate detection, and tidy grouping.","version":"0.0.0","permissions":["tabs","tabGroups","storage","alarms","notifications","sidePanel"],"background":{"service_worker":"background.js"},"action":{"default_title":"Tab Tidy","default_popup":"popup.html"}}
