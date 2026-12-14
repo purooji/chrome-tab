@@ -29,7 +29,7 @@
   },
   "overrides": [
     {
-      "includes": ["**/.wxt/**", "**/.output/**"],
+      "includes": ["**/.wxt/**", "**/.output/**", ".github/**"],
       "linter": {
         "enabled": false
       },

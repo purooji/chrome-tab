@@ -6,13 +6,6 @@ export default defineConfig({
   manifest: {
     name: "Tab Tidy",
     description: "Tame tab overload: presets, duplicate detection, and tidy grouping.",
-    permissions: [
-      "tabs",
-      "tabGroups",
-      "storage",
-      "alarms",
-      "notifications",
-      "sidePanel",
-    ],
+    permissions: ["tabs", "tabGroups", "storage", "alarms", "notifications", "sidePanel"],
   },
 });
