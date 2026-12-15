@@ -19,9 +19,17 @@ export async function listPresets(client: SupabaseClient): Promise<PresetRow[]> 
 export async function createPreset(client: SupabaseClient, input: PresetInput): Promise<PresetRow> {
   const parsed = presetInputSchema.parse(input);
 
+  const {
+    data: { user },
+    error: userError,
+  } = await client.auth.getUser();
+  if (userError || !user) {
+    throw userError ?? new Error("ログインが必要です");
+  }
+
   const { data, error } = await client
     .from("presets")
-    .insert({ name: parsed.name, urls: parsed.urls })
+    .insert({ user_id: user.id, name: parsed.name, urls: parsed.urls })
     .select(PRESET_COLUMNS)
     .single();
 
