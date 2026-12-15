@@ -30,7 +30,8 @@
 ### 初回セットアップ
 
 ```bash
-make setup   # 依存関係インストール + ローカルSupabase起動 + マイグレーション適用
+cp .env.example .env   # リポジトリルートに1つだけ置く（apps/web・apps/extensionもここを見に行く）
+make setup              # 依存関係インストール + ローカルSupabase起動 + マイグレーション適用
 ```
 
 ### コマンド（`make`でもpnpm/supabaseを直接呼んでもどちらでも可）
