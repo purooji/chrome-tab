@@ -112,4 +112,13 @@ describe("presetsテーブルのRLS分離", () => {
       .maybeSingle();
     expect(stillThere?.id).toBe(presetBId);
   });
+
+  it("他人のuser_idを指定したinsertは拒否される", async () => {
+    const { data, error } = await userA.client
+      .from("presets")
+      .insert({ name: "spoofed", urls: [], user_id: userB.userId })
+      .select();
+    expect(data).toBeNull();
+    expect(error).not.toBeNull();
+  });
 });
