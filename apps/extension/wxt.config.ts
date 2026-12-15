@@ -1,8 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
+  // .envをapps/extension単体ではなくリポジトリルートに集約するため
+  vite: () => ({
+    envDir: fileURLToPath(new URL("../..", import.meta.url)),
+  }),
   manifest: {
     name: "Tab Tidy",
     description: "Tame tab overload: presets, duplicate detection, and tidy grouping.",
