@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
+import { SettingsScreen } from "./SettingsScreen";
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -51,6 +52,10 @@ export function App() {
     );
   }
 
+  if (session) {
+    return <SettingsScreen errorMessage={authError} onLogout={handleLogout} />;
+  }
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
       {authError ? (
@@ -58,22 +63,13 @@ export function App() {
           {authError}
         </p>
       ) : null}
-      {session ? (
-        <>
-          <p className="text-sm text-gray-500">ログイン中：{session.user.email}</p>
-          <button type="button" onClick={handleLogout} className="rounded-md border px-4 py-2">
-            ログアウト
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          className="rounded-md bg-black px-4 py-2 text-white"
-        >
-          Googleでログイン
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={handleGoogleLogin}
+        className="rounded-md bg-black px-4 py-2 text-white"
+      >
+        Googleでログイン
+      </button>
     </main>
   );
 }
