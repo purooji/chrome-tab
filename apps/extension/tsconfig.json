@@ -14,5 +14,5 @@
     "noEmit": true
   },
   "include": [".wxt/wxt.d.ts", "**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", ".output"]
+  "exclude": ["node_modules", "output"]
 }

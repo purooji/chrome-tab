@@ -1,0 +1,171 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #192725;
+  background: #f4f7f4;
+  --green: #20775f;
+  --mint: #e1f1e9;
+  --muted: #73837f;
+  --border: #e1e8e5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  inline-size: 468px;
+}
+
+.popup {
+  display: grid;
+  gap: 17px;
+  padding: 24px 22px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:disabled,
+input:disabled {
+  opacity: 1;
+}
+
+.search-box,
+.open-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 57px;
+  padding: 12px 15px;
+  background: #fdfdfd;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.search-box {
+  color: var(--muted);
+}
+
+.search-box input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.search-box input::placeholder {
+  color: var(--muted);
+}
+
+.actions,
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.actions {
+  padding: 16px;
+  background: var(--mint);
+  border-radius: 17px;
+}
+
+.action,
+.preset {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 5px;
+  text-align: start;
+}
+
+.action {
+  min-block-size: 60px;
+  padding: 8px;
+  color: inherit;
+  background: #fdfdfd;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.action:first-child,
+.edit-button {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+
+.label svg {
+  flex: none;
+  color: var(--green);
+}
+
+.detail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.action:first-child :is(svg, .detail) {
+  color: inherit;
+}
+
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-block-end: 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.edit-button {
+  padding: 9px 14px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.preset {
+  min-block-size: 70px;
+  padding: 11px 13px;
+  color: var(--green);
+  background: var(--mint);
+  border: 0;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.open-tabs {
+  color: var(--green);
+  text-align: start;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.open-tabs svg {
+  flex: none;
+}
+
+.tab-count {
+  flex: 1;
+  padding: 3px 10px;
+  background: var(--mint);
+  border-radius: 999px;
+}
