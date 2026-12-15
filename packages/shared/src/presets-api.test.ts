@@ -68,6 +68,18 @@ describe("presetsのCRUD関数", () => {
     await expect(createPreset(client, { name: "授業用", urls: ["not-a-url"] })).rejects.toThrow();
   });
 
+  it("urlsにhttp/https以外のスキームが入っていると拒否される", async () => {
+    await expect(
+      createPreset(client, { name: "授業用", urls: ["javascript:alert(1)"] }),
+    ).rejects.toThrow();
+    await expect(
+      createPreset(client, { name: "授業用", urls: ["data:text/html,<script>alert(1)</script>"] }),
+    ).rejects.toThrow();
+    await expect(
+      createPreset(client, { name: "授業用", urls: ["chrome://settings"] }),
+    ).rejects.toThrow();
+  });
+
   it("作成・一覧取得・更新・削除がひと通りできる", async () => {
     const created = await createPreset(client, {
       name: "授業用",

@@ -32,6 +32,15 @@ jobs:
       - name: 型チェック (tsc)
         run: pnpm typecheck
 
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: ローカルSupabase起動 + マイグレーション適用
+        run: |
+          supabase start
+          supabase db reset
+
       - name: テスト (Vitest)
         run: pnpm test
 
