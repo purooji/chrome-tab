@@ -1,12 +1,11 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
-  // .envをapps/extension単体ではなくリポジトリルートに集約するため
+  // .envをapps/extension単体ではなくリポジトリルートに集約するため（root相対のパスで指定、Node型は使わない）
   vite: () => ({
-    envDir: fileURLToPath(new URL("../..", import.meta.url)),
+    envDir: "../..",
   }),
   manifest: {
     name: "Tab Tidy",
