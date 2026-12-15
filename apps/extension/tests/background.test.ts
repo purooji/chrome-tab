@@ -1,0 +1,25 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import background from "../entrypoints/background";
+
+describe("プリセットの初期化", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    background.main();
+  });
+
+  it("初回インストールで空のプリセットを保存する", async () => {
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+
+    expect(await fakeBrowser.storage.local.get("presets")).toEqual({ presets: [] });
+  });
+
+  it("拡張機能を更新しても登録済みのプリセットを保持する", async () => {
+    const presets = [{ label: "自分のプリセット", count: 1 }];
+    await fakeBrowser.storage.local.set({ presets });
+
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "update", previousVersion: "0.0.0" });
+
+    expect(await fakeBrowser.storage.local.get("presets")).toEqual({ presets });
+  });
+});
