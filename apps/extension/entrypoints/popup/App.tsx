@@ -1,4 +1,9 @@
+import type { Session } from "@supabase/supabase-js";
 import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
+import { useEffect, useState } from "react";
+import { signInWithGoogle, signOut } from "../../utils/auth";
+import { fetchPresets, type PresetRow } from "../../utils/presets";
+import { supabase } from "../../utils/supabase";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles },
@@ -6,9 +11,51 @@ const actions = [
   { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
 ];
 
-const presets: { label: string; count: number }[] = [];
-
 export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [presets, setPresets] = useState<PresetRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!session) {
+      setPresets([]);
+      return;
+    }
+    fetchPresets()
+      .then(setPresets)
+      .catch((error: unknown) => console.error(error));
+  }, [session]);
+
+  const handleLogin = () => {
+    setAuthError(null);
+    signInWithGoogle().catch((error: unknown) => {
+      console.error(error);
+      setAuthError("ログインに失敗しました。もう一度お試しください。");
+    });
+  };
+
+  const handleLogout = () => {
+    setAuthError(null);
+    signOut().catch((error: unknown) => {
+      console.error(error);
+      setAuthError("ログアウトに失敗しました。もう一度お試しください。");
+    });
+  };
+
   return (
     <main className="popup">
       <label className="search-box">
@@ -36,18 +83,29 @@ export default function App() {
       <section aria-labelledby="presets-heading">
         <div className="section-heading">
           <h1 id="presets-heading">プリセット</h1>
-          <button type="button" className="edit-button" disabled>
-            追加・編集
-          </button>
+          {loading ? null : session ? (
+            <button type="button" className="edit-button" onClick={handleLogout}>
+              ログアウト
+            </button>
+          ) : (
+            <button type="button" className="edit-button" onClick={handleLogin}>
+              ログイン
+            </button>
+          )}
         </div>
+        {authError ? (
+          <p role="alert" className="auth-error">
+            {authError}
+          </p>
+        ) : null}
         <div className="presets">
-          {presets.map(({ label, count }) => (
-            <button type="button" className="preset" key={label} disabled>
+          {presets.map(({ id, name, urls }) => (
+            <button type="button" className="preset" key={id} disabled>
               <span className="label">
                 <Square size={17} aria-hidden="true" />
-                {label}
+                {name}
               </span>
-              <span className="detail">{count} tabs</span>
+              <span className="detail">{urls.length} tabs</span>
             </button>
           ))}
         </div>
