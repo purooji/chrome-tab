@@ -4,8 +4,8 @@
 ## 初回セットアップ（依存関係インストール + ローカルSupabase起動 + マイグレーション適用）
 setup:
 	pnpm install
-	supabase start
-	supabase db reset
+	pnpm exec supabase start
+	pnpm exec supabase db reset
 
 ## 拡張機能の開発サーバー
 dev:
@@ -32,20 +32,20 @@ build:
 
 ## 既存のローカルDBに、新しく追加されたマイグレーションだけ適用する（データは消えない）
 db-up:
-	supabase migration up
+	pnpm exec supabase migration up
 
 ## ローカルDBを作り直して全マイグレーションを再適用する（既存データは消える）
 db-reset:
-	supabase db reset
+	pnpm exec supabase db reset
 
 ## ローカルSupabaseの状態（URL・キー等）を表示
 db-status:
-	supabase status
+	pnpm exec supabase status
 
 ## ローカルSupabaseを起動
 db-start:
-	supabase start
+	pnpm exec supabase start
 
 ## ローカルSupabaseを停止
 db-stop:
-	supabase stop
+	pnpm exec supabase stop

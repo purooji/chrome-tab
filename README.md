@@ -25,6 +25,7 @@
 - Node.js 22以上（`.nvmrc`等は未整備。nvm / mise等お好みのバージョンマネージャで用意）
 - pnpm（corepackで有効化：`corepack enable && corepack use pnpm@10`）
 - Docker（Phase 4でSupabase CLIのローカル起動に使用。拡張機能自体の開発には不要）
+- Supabase CLI は個別インストール不要（`pnpm install`で`devDependencies`から取得。バージョンは`package.json`で固定、全員・CIで共通）
 
 ### 初回セットアップ
 
