@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "@tab-tidy/shared": "workspace:*",
     "@wxt-dev/module-react": "1.2.2",
     "class-variance-authority": "0.7.1",
