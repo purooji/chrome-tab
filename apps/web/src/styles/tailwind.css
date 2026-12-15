@@ -10,4 +10,13 @@
   --color-line: #ebf0eb;
   --color-sidebar: #fcfdfc;
   --color-canvas: #f6f8f5;
+  --color-danger: #9d3e3f;
+  --color-danger-soft: #f9edec;
+  --color-danger-line: #eadddb;
+  --color-warning: #825327;
+  --color-warning-soft: #f8f0e2;
+  --color-doc: #4a6ea9;
+  --color-doc-soft: #ecf2fd;
+  --color-web: #77589c;
+  --color-web-soft: #f1edf8;
 }
