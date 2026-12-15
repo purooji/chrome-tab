@@ -103,4 +103,13 @@ describe("presetsのCRUD関数", () => {
     const afterDelete = await listPresets(client);
     expect(afterDelete.map((p) => p.id)).not.toContain(created.id);
   });
+
+  it("存在しないidの更新・削除は拒否される", async () => {
+    const missingId = "00000000-0000-0000-0000-000000000000";
+
+    await expect(
+      updatePreset(client, missingId, { name: "存在しない", urls: ["https://example.com"] }),
+    ).rejects.toThrow();
+    await expect(deletePreset(client, missingId)).rejects.toThrow();
+  });
 });

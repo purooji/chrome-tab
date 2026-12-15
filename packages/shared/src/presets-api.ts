@@ -3,6 +3,17 @@ import { type PresetInput, type PresetRow, presetInputSchema } from "./preset";
 
 const PRESET_COLUMNS = "id, user_id, name, urls, created_at, updated_at";
 
+async function getCurrentUserId(client: SupabaseClient): Promise<string> {
+  const {
+    data: { user },
+    error,
+  } = await client.auth.getUser();
+  if (error || !user) {
+    throw error ?? new Error("ログインが必要です");
+  }
+  return user.id;
+}
+
 export async function listPresets(client: SupabaseClient): Promise<PresetRow[]> {
   const { data, error } = await client
     .from("presets")
@@ -18,18 +29,11 @@ export async function listPresets(client: SupabaseClient): Promise<PresetRow[]> 
 
 export async function createPreset(client: SupabaseClient, input: PresetInput): Promise<PresetRow> {
   const parsed = presetInputSchema.parse(input);
-
-  const {
-    data: { user },
-    error: userError,
-  } = await client.auth.getUser();
-  if (userError || !user) {
-    throw userError ?? new Error("ログインが必要です");
-  }
+  const userId = await getCurrentUserId(client);
 
   const { data, error } = await client
     .from("presets")
-    .insert({ user_id: user.id, name: parsed.name, urls: parsed.urls })
+    .insert({ user_id: userId, name: parsed.name, urls: parsed.urls })
     .select(PRESET_COLUMNS)
     .single();
 
@@ -46,11 +50,13 @@ export async function updatePreset(
   input: PresetInput,
 ): Promise<PresetRow> {
   const parsed = presetInputSchema.parse(input);
+  const userId = await getCurrentUserId(client);
 
   const { data, error } = await client
     .from("presets")
     .update({ name: parsed.name, urls: parsed.urls })
     .eq("id", id)
+    .eq("user_id", userId)
     .select(PRESET_COLUMNS)
     .single();
 
@@ -62,9 +68,18 @@ export async function updatePreset(
 }
 
 export async function deletePreset(client: SupabaseClient, id: string): Promise<void> {
-  const { error } = await client.from("presets").delete().eq("id", id);
+  const userId = await getCurrentUserId(client);
+
+  const { error, count } = await client
+    .from("presets")
+    .delete({ count: "exact" })
+    .eq("id", id)
+    .eq("user_id", userId);
 
   if (error) {
     throw error;
+  }
+  if (!count) {
+    throw new Error("プリセットが見つかりませんでした");
   }
 }
