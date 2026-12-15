@@ -9,7 +9,7 @@
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
-  }, 
+  },
   "dependencies": {
     "@tab-tidy/shared": "workspace:*",
     "@wxt-dev/module-react": "1.2.2",
