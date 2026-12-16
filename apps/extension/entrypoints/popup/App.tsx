@@ -1,8 +1,11 @@
 import type { Session } from "@supabase/supabase-js";
+import type { PresetSummary } from "@tab-tidy/shared";
 import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { signInWithGoogle, signOut } from "../../utils/auth";
-import { fetchPresets, type PresetRow } from "../../utils/presets";
+import { requestOpenPreset } from "../../utils/open-preset";
+import { partitionPresetUrls } from "../../utils/preset-urls";
+import { fetchPresets } from "../../utils/presets";
 import { supabase } from "../../utils/supabase";
 
 const actions = [
@@ -13,9 +16,11 @@ const actions = [
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [presets, setPresets] = useState<PresetRow[]>([]);
+  const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [presetError, setPresetError] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -35,9 +40,13 @@ export default function App() {
       setPresets([]);
       return;
     }
+    setPresetError(null);
     fetchPresets()
       .then(setPresets)
-      .catch((error: unknown) => console.error(error));
+      .catch((error: unknown) => {
+        console.error(error);
+        setPresetError("プリセットを取得できませんでした。");
+      });
   }, [session]);
 
   const handleLogin = () => {
@@ -46,6 +55,26 @@ export default function App() {
       console.error(error);
       setAuthError("ログインに失敗しました。もう一度お試しください。");
     });
+  };
+
+  const handleOpenPreset = async ({ id, name, urls }: PresetSummary) => {
+    if (openingId !== null) {
+      return;
+    }
+    setOpeningId(id);
+    setPresetError(null);
+    try {
+      const result = await requestOpenPreset({ name, urls });
+      if (result.ok) {
+        window.close();
+        return;
+      }
+      setPresetError(result.error);
+    } catch (error) {
+      console.error(error);
+      setPresetError("プリセットを開けませんでした。もう一度お試しください。");
+    }
+    setOpeningId(null);
   };
 
   const handleLogout = () => {
@@ -98,16 +127,33 @@ export default function App() {
             {authError}
           </p>
         ) : null}
+        {presetError ? (
+          <p role="alert" className="auth-error">
+            {presetError}
+          </p>
+        ) : null}
         <div className="presets">
-          {presets.map(({ id, name, urls }) => (
-            <button type="button" className="preset" key={id} disabled>
-              <span className="label">
-                <Square size={17} aria-hidden="true" />
-                {name}
-              </span>
-              <span className="detail">{urls.length} tabs</span>
-            </button>
-          ))}
+          {presets.map((preset) => {
+            const { openable, skipped } = partitionPresetUrls(preset.urls);
+            return (
+              <button
+                type="button"
+                className="preset"
+                key={preset.id}
+                disabled={openable.length === 0 || openingId !== null}
+                aria-busy={openingId === preset.id}
+                onClick={() => handleOpenPreset(preset)}
+              >
+                <span className="label">
+                  <Square size={17} aria-hidden="true" />
+                  {preset.name}
+                </span>
+                <span className="detail">
+                  {presetDetail(openingId === preset.id, openable, skipped)}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -118,4 +164,17 @@ export default function App() {
       </button>
     </main>
   );
+}
+
+function presetDetail(opening: boolean, openable: string[], skipped: string[]): string {
+  if (opening) {
+    return "開いています…";
+  }
+  if (openable.length === 0) {
+    return "開けるURLなし";
+  }
+  if (skipped.length > 0) {
+    return `${openable.length} tabs（${skipped.length}件除外）`;
+  }
+  return `${openable.length} tabs`;
 }
