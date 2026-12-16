@@ -1,4 +1,5 @@
 import { type LucideIcon, Plus, X } from "lucide-react";
+import { CardHeader } from "./CardHeader";
 import { SiteIcon } from "./SiteIcon";
 import type { PreviewItem, Tone } from "./types";
 
@@ -26,18 +27,20 @@ type CleanupCardProps = {
   actionLabel: string;
   items: PreviewItem[];
   itemAction: keyof typeof itemActions;
+  onAction: () => void;
 };
 
 /** 「重複タブを削除」などのカード。ボタンの動作は #6, #7 でつなぐ */
 export function CleanupCard({
   tone,
-  icon: Icon,
+  icon,
   title,
   description,
   badge,
   actionLabel,
   items,
   itemAction,
+  onAction,
 }: CleanupCardProps) {
   const style = tones[tone];
   const {
@@ -48,30 +51,22 @@ export function CleanupCard({
 
   return (
     <section className={`rounded-xl border bg-white px-4 py-3.5 ${style.card}`}>
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${style.soft}`}
+      <CardHeader icon={icon} iconClass={style.soft} title={title} description={description}>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] ${style.soft}`}>{badge}</span>
+        <button
+          type="button"
+          onClick={onAction}
+          className={`h-9 rounded-lg px-3.5 text-white ${style.button}`}
         >
-          <Icon size={18} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[17px] leading-6 font-bold text-ink">{title}</h2>
-          <p className="text-xs text-muted">{description}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 text-xs font-bold">
-          <span className={`rounded-full px-2.5 py-1 text-[11px] ${style.soft}`}>{badge}</span>
-          <button type="button" className={`h-9 rounded-lg px-3.5 text-white ${style.button}`}>
-            {actionLabel}
-          </button>
-          <button
-            type="button"
-            className="h-9 rounded-lg border border-line bg-white px-3.5 text-ink"
-          >
-            プレビューを確認
-          </button>
-        </div>
-      </div>
+          {actionLabel}
+        </button>
+        <button
+          type="button"
+          className="h-9 rounded-lg border border-line bg-white px-3.5 text-ink"
+        >
+          プレビューを確認
+        </button>
+      </CardHeader>
 
       <div className="mt-3 overflow-hidden rounded-lg border border-line bg-sidebar">
         <h3 className="bg-canvas px-3 py-1.5 text-[11px] font-bold text-muted">対象のプレビュー</h3>

@@ -10,3 +10,20 @@ export type PreviewItem = {
   title: string;
   domain?: string;
 };
+
+export type TabItem = {
+  id: string;
+  kind: SiteKind;
+  title: string;
+  url: string;
+  lastAccess: string;
+  openDays: number;
+  duplicated?: boolean;
+  unusedDays?: number;
+  selected?: boolean;
+};
+
+export type TabGroup = {
+  domain: string;
+  tabs: TabItem[];
+};
