@@ -6,6 +6,7 @@ export default defineConfig({
   manifest: {
     name: "Tab Tidy",
     description: "Tame tab overload: presets, duplicate detection, and tidy grouping.",
+    action: { default_title: "重複タブを表示" },
     permissions: ["tabs", "tabGroups", "storage", "alarms", "notifications", "sidePanel"],
   },
 });
