@@ -1,12 +1,22 @@
 import {
+  type ActivateTabRequest,
+  type BrowserTab,
+  type ClosedTab,
+  type CloseTabsRequest,
+  closeTabsResponseSchema,
   type DismissPresetSuggestionRequest,
   dismissPresetSuggestionResponseSchema,
   type ExtensionSettings,
+  type GetOpenTabsRequest,
   type GetPresetSuggestionsRequest,
   type GetSettingsRequest,
   getPresetSuggestionsResponseSchema,
+  openTabsResponseSchema,
   type PresetSuggestion,
+  type ReopenTabsRequest,
+  type SortSimilarTabsRequest,
   settingsResponseSchema,
+  tabActionResponseSchema,
   type UpdateSettingsRequest,
 } from "@tab-tidy/shared";
 
@@ -129,4 +139,72 @@ export async function updateExtensionSettings(
     throw new Error(parsed.data.error);
   }
   return parsed.data.settings;
+}
+
+/** 応答を確かめて、成功ならその中身を返す。接続できない・失敗したときは投げる */
+type ResponseSchema<T> = {
+  safeParse: (value: unknown) => { success: true; data: T } | { success: false };
+};
+
+async function request<T extends { ok: boolean }>(
+  message: unknown,
+  schema: ResponseSchema<T>,
+): Promise<Extract<T, { ok: true }>> {
+  const response = await send(message, extensionId());
+  const parsed = schema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error("拡張機能に接続できませんでした");
+  }
+  const data = parsed.data as T & { error?: string };
+  if (!data.ok) {
+    throw new Error(data.error ?? "拡張機能でエラーが起きました");
+  }
+  return data as Extract<T, { ok: true }>;
+}
+
+/**
+ * このページを開いているウィンドウのタブ（このページ自身は除く）と、「見ていないタブ」とみなす日数を受け取る。
+ * 拡張機能が入っていない（Chrome以外のブラウザを含む）ときは null。
+ */
+export async function fetchOpenTabs(): Promise<{
+  tabs: BrowserTab[];
+  unusedTabDays: number;
+} | null> {
+  const message: GetOpenTabsRequest = { type: "get-open-tabs" };
+  const response = await send(message, extensionId());
+  if (response === null) {
+    return null;
+  }
+  const parsed = openTabsResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error("拡張機能からの応答の形式が不正です");
+  }
+  if (!parsed.data.ok) {
+    throw new Error(parsed.data.error);
+  }
+  return { tabs: parsed.data.tabs, unusedTabDays: parsed.data.unusedTabDays };
+}
+
+/** タブを閉じる。「元に戻す」で開き直すための情報を返す */
+export async function closeBrowserTabs(tabIds: number[]): Promise<ClosedTab[]> {
+  const message: CloseTabsRequest = { type: "close-tabs", tabIds };
+  return (await request(message, closeTabsResponseSchema)).closed;
+}
+
+/** 閉じたタブを、元の位置に開き直す */
+export async function reopenBrowserTabs(tabs: ClosedTab[]): Promise<void> {
+  const message: ReopenTabsRequest = { type: "reopen-tabs", tabs };
+  await request(message, tabActionResponseSchema);
+}
+
+/** 似たタブを隣り合わせに並べ替える（ポップアップの「整理する」と同じ） */
+export async function sortBrowserTabs(): Promise<void> {
+  const message: SortSimilarTabsRequest = { type: "sort-similar-tabs" };
+  await request(message, tabActionResponseSchema);
+}
+
+/** タブに切り替える */
+export async function activateBrowserTab(tabId: number): Promise<void> {
+  const message: ActivateTabRequest = { type: "activate-tab", tabId };
+  await request(message, tabActionResponseSchema);
 }

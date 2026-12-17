@@ -5,6 +5,8 @@ export type OpenTab = {
   url: string;
   /** 最後にそのタブを見た時刻（ミリ秒） */
   lastViewedAt: number;
+  /** ピン留めのタブ。整理しても閉じない */
+  pinned?: boolean;
 };
 
 /** 同じページが2つ以上開いているときの、そのページのまとまり */

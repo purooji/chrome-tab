@@ -53,6 +53,12 @@ describe("findUnusedTabs", () => {
     );
     expect(result.map((t) => t.id)).toEqual(["eleven", "seven"]);
   });
+
+  it("日数は一般設定の値を使える", () => {
+    const tabs = [tab("two", "https://a.com/1", 2 * DAY), tab("three", "https://a.com/2", 3 * DAY)];
+    expect(findUnusedTabs(tabs, now, 3).map((t) => t.id)).toEqual(["three"]);
+    expect(countTabs(tabs, now, 3).unused).toBe(1);
+  });
 });
 
 describe("groupBySite", () => {
@@ -73,6 +79,10 @@ describe("isProtected", () => {
     expect(isProtected(t, { tabIds: new Set(["m"]), sites: [] })).toBe(true);
     expect(isProtected(t, { tabIds: new Set(), sites: ["mail.google.com"] })).toBe(true);
     expect(isProtected(t, { tabIds: new Set(), sites: ["google.com"] })).toBe(false);
+  });
+
+  it("ピン留めのタブは守られる", () => {
+    expect(isProtected({ ...t, pinned: true }, { tabIds: new Set(), sites: [] })).toBe(true);
   });
 });
 

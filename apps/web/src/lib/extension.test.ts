@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  activateBrowserTab,
+  closeBrowserTabs,
   dismissPresetSuggestion,
   fetchExtensionSettings,
+  fetchOpenTabs,
   fetchPresetSuggestions,
+  reopenBrowserTabs,
+  sortBrowserTabs,
   updateExtensionSettings,
 } from "./extension";
 
@@ -119,5 +124,53 @@ describe("updateExtensionSettings", () => {
     await expect(updateExtensionSettings({ unusedTabDays: 3 })).rejects.toThrow(
       "接続できませんでした",
     );
+  });
+});
+
+describe("タブの整理", () => {
+  const browserTab = {
+    id: 2,
+    title: "A",
+    url: "https://a.example/",
+    lastAccessed: 5,
+    pinned: false,
+  };
+  const closed = { url: "https://a.example/", windowId: 10, index: 1, groupId: -1 };
+
+  it("開いているタブと、見ていないタブとみなす日数を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, tabs: [browserTab], unusedTabDays: 14 }));
+    await expect(fetchOpenTabs()).resolves.toEqual({ tabs: [browserTab], unusedTabDays: 14 });
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-open-tabs" });
+  });
+
+  it("拡張機能が入っていないときは null", async () => {
+    await expect(fetchOpenTabs()).resolves.toBeNull();
+  });
+
+  it("閉じるタブのIDを送り、開き直すための情報を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, closed: [closed] }));
+    await expect(closeBrowserTabs([2])).resolves.toEqual([closed]);
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "close-tabs", tabIds: [2] });
+  });
+
+  it("開き直す・並べ替える・切り替えるを頼む", async () => {
+    const runtime = stubRuntime(() => ({ ok: true }));
+    await reopenBrowserTabs([closed]);
+    await sortBrowserTabs();
+    await activateBrowserTab(2);
+    expect(runtime.sendMessage.mock.calls.map((call) => call[1])).toEqual([
+      { type: "reopen-tabs", tabs: [closed] },
+      { type: "sort-similar-tabs" },
+      { type: "activate-tab", tabId: 2 },
+    ]);
+  });
+
+  it("拡張機能がエラーを返したら、そのメッセージで失敗する", async () => {
+    stubRuntime(() => ({ ok: false, error: "タブを閉じられませんでした" }));
+    await expect(closeBrowserTabs([2])).rejects.toThrow("タブを閉じられませんでした");
+  });
+
+  it("拡張機能に接続できなければ失敗する", async () => {
+    await expect(sortBrowserTabs()).rejects.toThrow("接続できませんでした");
   });
 });
