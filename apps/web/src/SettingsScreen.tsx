@@ -14,12 +14,20 @@ type Page = {
 };
 
 // まだ作っていないページは ComingSoon を表示する（ページごとのissueで作り替える）
+const OrganizeOpenPage = () => <OrganizePage view="open" />;
+const OrganizeDuplicatesPage = () => <OrganizePage view="duplicates" />;
+const OrganizeUnusedPage = () => <OrganizePage view="unused" />;
+
 const pages: Record<PageId, Page> = {
   presets: { title: "プリセット", Content: PresetsPage, hasOwnHeader: true },
   "presets/order": { title: "プリセットの並び順", Content: ComingSoon },
-  "organize/open": { title: "タブの整理", Content: OrganizePage },
-  "organize/duplicates": { title: "タブの整理", Content: ComingSoon },
-  "organize/unused": { title: "タブの整理", Content: ComingSoon },
+  "organize/open": { title: "タブの整理", Content: OrganizeOpenPage, hasOwnHeader: true },
+  "organize/duplicates": {
+    title: "タブの整理",
+    Content: OrganizeDuplicatesPage,
+    hasOwnHeader: true,
+  },
+  "organize/unused": { title: "タブの整理", Content: OrganizeUnusedPage, hasOwnHeader: true },
   settings: { title: "一般設定", Content: ComingSoon },
   help: { title: "使い方", Content: ComingSoon },
 };
