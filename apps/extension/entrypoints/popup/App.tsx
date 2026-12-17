@@ -2,7 +2,9 @@ import type { Session } from "@supabase/supabase-js";
 import type { PresetSummary } from "@tab-tidy/shared";
 import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
 import { useEffect, useState } from "react";
+import { browser } from "wxt/browser";
 import { signInWithGoogle, signOut } from "../../utils/auth";
+import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
@@ -10,7 +12,7 @@ import { supabase } from "../../utils/supabase";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles },
-  { label: "重複を削除", detail: "重複 3件", icon: Copy },
+  { label: "重複を削除", detail: "重複タブをまとめて閉じる", icon: Copy, closesDuplicates: true },
   { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
 ];
 
@@ -21,8 +23,15 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [closingDuplicates, setClosingDuplicates] = useState(false);
+  const [duplicateMessage, setDuplicateMessage] = useState("");
 
   useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setLoading(false);
@@ -85,6 +94,31 @@ export default function App() {
     });
   };
 
+  async function closeDuplicates() {
+    if (closingDuplicates) return;
+
+    setClosingDuplicates(true);
+    setDuplicateMessage("重複タブを確認中…");
+    try {
+      const tabs = await browser.tabs.query({ currentWindow: true });
+      const ids = findDuplicateTabs(tabs).flatMap(({ tabs }) =>
+        tabs.filter((tab) => !tab.keep).map((tab) => tab.id),
+      );
+
+      if (ids.length === 0) {
+        setDuplicateMessage("閉じられる重複タブはありません。");
+        return;
+      }
+
+      await browser.tabs.remove(ids);
+      setDuplicateMessage(`${ids.length}件の重複タブを閉じました。`);
+    } catch {
+      setDuplicateMessage("重複タブの削除を完了できませんでした。");
+    } finally {
+      setClosingDuplicates(false);
+    }
+  }
+
   return (
     <main className="popup">
       <label className="search-box">
@@ -98,8 +132,14 @@ export default function App() {
       </label>
 
       <div className="actions">
-        {actions.map(({ label, detail, icon: Icon }) => (
-          <button type="button" className="action" key={label} disabled>
+        {actions.map(({ label, detail, icon: Icon, closesDuplicates }) => (
+          <button
+            type="button"
+            className="action"
+            key={label}
+            disabled={!closesDuplicates || closingDuplicates}
+            onClick={closesDuplicates ? () => void closeDuplicates() : undefined}
+          >
             <span className="label">
               <Icon size={15} aria-hidden="true" />
               {label}
@@ -108,6 +148,9 @@ export default function App() {
           </button>
         ))}
       </div>
+      <p role="status" hidden={!duplicateMessage}>
+        {duplicateMessage}
+      </p>
 
       <section aria-labelledby="presets-heading">
         <div className="section-heading">
