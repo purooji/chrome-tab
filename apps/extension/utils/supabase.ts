@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { browser } from "wxt/browser";
+import { WEB_FEATURES_ENABLED } from "./release";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -20,8 +21,9 @@ const chromeStorageAdapter = {
 };
 
 // ローカルのタブ整理は、認証の設定がなくても利用できる。
+// Webアプリと連携しない版（ストア向けの最初の版）では、Supabaseに一切つながない。
 export const supabase =
-  url && anonKey
+  WEB_FEATURES_ENABLED && url && anonKey
     ? createClient(url, anonKey, {
         auth: {
           storage: chromeStorageAdapter,
