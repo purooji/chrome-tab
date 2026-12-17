@@ -4,25 +4,33 @@ import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-reac
 import { useCallback, useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
-import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
 import { requestSignIn } from "../../utils/sign-in";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
+import {
+  closeReviewedTabs,
+  findReviewCandidates,
+  REVIEW_NOUNS,
+  type ReviewKind,
+  type TabReview,
+} from "../../utils/tab-review";
+import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles, sortsSimilar: true },
-  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, closesDuplicates: true },
-  { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
-];
-
-async function loadDuplicateCandidates() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
-  return findDuplicateTabs(tabs).flatMap(({ tabs }) => tabs.filter((tab) => !tab.keep));
-}
+  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, review: "duplicates" },
+  { label: "未使用を削除", detail: "", icon: Clock, review: "unused" },
+] as const satisfies readonly {
+  label: string;
+  detail: string;
+  icon: unknown;
+  sortsSimilar?: true;
+  review?: ReviewKind;
+}[];
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -32,30 +40,37 @@ export default function App() {
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
-  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
-  const [duplicateCandidates, setDuplicateCandidates] = useState<
-    Awaited<ReturnType<typeof loadDuplicateCandidates>>
-  >([]);
-  const [selectedDuplicateIds, setSelectedDuplicateIds] = useState<Set<number>>(new Set());
+  // 閉じる候補を集めている・閉じている最中か
+  const [checkingTabs, setCheckingTabs] = useState(false);
+  // 確認ダイアログに出している候補（種類と候補を一緒に持つ）。null なら出していない
+  const [review, setReview] = useState<TabReview | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  // 候補を集めた時刻。ダイアログの「〇日前に表示」の基準にする
+  const [reviewedAt, setReviewedAt] = useState(0);
   const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
   // 今のウィンドウに並べ替えが必要な似たタブがあるか。無ければ「整理する」を押せなくする
   const [canSortTabs, setCanSortTabs] = useState(false);
+  // 今のウィンドウの未使用のタブの数。0件なら「未使用を削除」を押せなくする
+  const [unusedCount, setUnusedCount] = useState(0);
 
-  const refreshCanSortTabs = useCallback(async () => {
+  /** タブが変わったあとに、ボタンを押せるかどうかを判定し直す */
+  const refreshTabStatus = useCallback(async () => {
     try {
       const { id: windowId } = await browser.windows.getCurrent();
       const tabs = windowId === undefined ? [] : await browser.tabs.query({ windowId });
       setCanSortTabs(needsSimilarTabSort(tabs));
+      setUnusedCount(findUnusedTabs(tabs, Date.now()).length);
     } catch (error) {
       console.error(error);
       setCanSortTabs(false);
+      setUnusedCount(0);
     }
   }, []);
 
   useEffect(() => {
-    void refreshCanSortTabs();
-  }, [refreshCanSortTabs]);
+    void refreshTabStatus();
+  }, [refreshTabStatus]);
 
   useEffect(() => {
     if (!supabase) {
@@ -146,7 +161,7 @@ export default function App() {
   };
 
   async function sortTabs() {
-    if (checkingDuplicates || sortingTabs || !canSortTabs) return;
+    if (checkingTabs || sortingTabs || !canSortTabs) return;
 
     setSortingTabs(true);
     setActionMessage("");
@@ -161,58 +176,59 @@ export default function App() {
       setActionMessage("タブを並べ替えられませんでした。もう一度お試しください。");
     } finally {
       setSortingTabs(false);
-      await refreshCanSortTabs();
+      await refreshTabStatus();
     }
   }
 
-  async function reviewDuplicates() {
-    if (checkingDuplicates || sortingTabs) return;
+  /** 閉じる候補を集めて、確認ダイアログに出す */
+  async function reviewTabs(kind: ReviewKind) {
+    if (checkingTabs || sortingTabs) return;
+    const noun = REVIEW_NOUNS[kind];
 
-    setCheckingDuplicates(true);
-    setActionMessage("重複タブを確認中…");
+    setCheckingTabs(true);
+    setActionMessage(`${noun}を確認中…`);
     try {
-      const candidates = await loadDuplicateCandidates();
-      setDuplicateCandidates(candidates);
-      setSelectedDuplicateIds(new Set(candidates.map(({ id }) => id)));
-      setActionMessage(candidates.length ? "" : "閉じられる重複タブはありません。");
+      const now = Date.now();
+      const candidates = await findReviewCandidates(browser, kind, now);
+      setReviewedAt(now);
+      setReview(candidates.length ? { kind, candidates } : null);
+      setSelectedIds(new Set(candidates.map(({ id }) => id)));
+      setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {
-      setActionMessage("重複タブを確認できませんでした。");
+      setActionMessage(`${noun}を確認できませんでした。`);
     } finally {
-      setCheckingDuplicates(false);
+      setCheckingTabs(false);
     }
   }
 
-  async function closeDuplicates() {
-    const selected = duplicateCandidates.filter(({ id }) => selectedDuplicateIds.has(id));
-    if (checkingDuplicates || sortingTabs || selected.length === 0) return;
+  /** 選んだ候補を閉じる。状態が変わっていたら閉じずに選び直してもらう */
+  async function closeSelectedTabs() {
+    if (!review || checkingTabs || sortingTabs || selectedIds.size === 0) return;
+    const noun = REVIEW_NOUNS[review.kind];
 
-    setCheckingDuplicates(true);
+    setCheckingTabs(true);
     try {
-      const latest = await loadDuplicateCandidates();
-      const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
-      const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
-      if (stillEligible.length !== selected.length) {
-        setDuplicateCandidates(latest);
-        setSelectedDuplicateIds(new Set(stillEligible.map(({ id }) => id)));
+      const result = await closeReviewedTabs(browser, review, selectedIds, Date.now());
+      if (result.status === "changed") {
+        const { candidates } = result.review;
+        setReview(candidates.length ? result.review : null);
+        setSelectedIds(result.selectedIds);
         setActionMessage(
-          latest.length
+          candidates.length
             ? "タブの状態が変わりました。閉じる候補をもう一度確認してください。"
-            : "タブの状態が変わり、閉じられる重複タブはなくなりました。",
+            : `タブの状態が変わり、閉じられる${noun}はなくなりました。`,
         );
         return;
       }
-
-      const ids = stillEligible.map(({ id }) => id);
-      await browser.tabs.remove(ids);
-      setDuplicateCandidates([]);
-      setActionMessage(`${ids.length}件の重複タブを閉じました。`);
+      setReview(null);
+      setActionMessage(`${result.count}件の${noun}を閉じました。`);
     } catch {
-      setDuplicateCandidates([]);
-      setActionMessage("重複タブの削除を完了できませんでした。候補を確認し直してください。");
+      setReview(null);
+      setActionMessage(`${noun}の削除を完了できませんでした。候補を確認し直してください。`);
     } finally {
-      setCheckingDuplicates(false);
-      // タブが減ると並べ替えの要否も変わる
-      await refreshCanSortTabs();
+      setCheckingTabs(false);
+      // タブが減ると、並べ替えの要否や未使用のタブの数も変わる
+      await refreshTabStatus();
     }
   }
 
@@ -229,56 +245,63 @@ export default function App() {
       </label>
 
       <div className="actions">
-        {actions.map(({ label, detail, icon: Icon, closesDuplicates, sortsSimilar }) => (
-          <button
-            type="button"
-            className={sortsSimilar && !canSortTabs ? "action action-idle" : "action"}
-            key={label}
-            disabled={
-              !(closesDuplicates || sortsSimilar) ||
-              checkingDuplicates ||
-              sortingTabs ||
-              (sortsSimilar && !canSortTabs)
-            }
-            onClick={
-              closesDuplicates
-                ? () => void reviewDuplicates()
-                : sortsSimilar
-                  ? () => void sortTabs()
-                  : undefined
-            }
-          >
-            <span className="label">
-              <Icon size={15} aria-hidden="true" />
-              {label}
-            </span>
-            <span className="detail">{detail}</span>
-          </button>
-        ))}
+        {actions.map((action) => {
+          const { label, icon: Icon } = action;
+          const review = "review" in action ? action.review : undefined;
+          const sortsSimilar = "sortsSimilar" in action;
+          // 押しても何も起きない状態（並べ替える似たタブ・未使用のタブが無い）は灰色にする
+          const idle = (sortsSimilar && !canSortTabs) || (review === "unused" && unusedCount === 0);
+          const detail =
+            review === "unused"
+              ? `${DEFAULT_UNUSED_TAB_DAYS}日以上 ${unusedCount}件`
+              : action.detail;
+          return (
+            <button
+              type="button"
+              className={idle ? "action action-idle" : "action"}
+              key={label}
+              disabled={!(review || sortsSimilar) || checkingTabs || sortingTabs || idle}
+              onClick={
+                review
+                  ? () => void reviewTabs(review)
+                  : sortsSimilar
+                    ? () => void sortTabs()
+                    : undefined
+              }
+            >
+              <span className="label">
+                <Icon size={15} aria-hidden="true" />
+                {label}
+              </span>
+              <span className="detail">{detail}</span>
+            </button>
+          );
+        })}
       </div>
-      <p role="status" hidden={!actionMessage || duplicateCandidates.length > 0}>
+      <p role="status" hidden={!actionMessage || review !== null}>
         {actionMessage}
       </p>
 
-      {duplicateCandidates.length > 0 && (
+      {review && (
         <DuplicateReviewDialog
-          candidates={duplicateCandidates}
-          selectedIds={selectedDuplicateIds}
+          candidates={review.candidates}
+          now={reviewedAt}
+          selectedIds={selectedIds}
           onToggle={(id, checked) => {
-            setSelectedDuplicateIds((previous) => {
+            setSelectedIds((previous) => {
               const next = new Set(previous);
               if (checked) next.add(id);
               else next.delete(id);
               return next;
             });
           }}
-          busy={checkingDuplicates}
+          busy={checkingTabs}
           message={actionMessage}
           onCancel={() => {
-            setDuplicateCandidates([]);
+            setReview(null);
             setActionMessage("");
           }}
-          onConfirm={() => void closeDuplicates()}
+          onConfirm={() => void closeSelectedTabs()}
         />
       )}
 
