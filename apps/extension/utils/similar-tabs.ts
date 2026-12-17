@@ -1,12 +1,18 @@
 import { normalizeUrl, toGroupKey } from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
 
-// 似たタブ（同じ groupKey = ホスト名＋パスの先頭1階層）を隣り合わせに並べ替える（#7）。
+// 似たタブ（同じサイト = ホスト名）を隣り合わせ、タブの多いサイトから左に並べる（#7, #70）。
 //
-// - 動かすのは「離れている似たタブ」だけ。塊の最初のタブの直後に、残りのタブを寄せる。
-//   それ以外のタブ・タブグループの位置は変えない（似たタブが無ければ何も動かさない）
-// - 似たタブの塊はタブグループごとに分けて考える（グループ外のタブはグループ外の塊、
-//   グループ内のタブは同じグループ内の塊）。寄せた先の左隣は同じ塊のタブなので、所属は変わらない
+// - 似たタブの単位はホスト名（www. は除く。ポートは区別する）。github.com/purooji/... と
+//   github.com/muds-.../... は同じ塊になる。塊の中では、パスの先頭1階層（リポジトリなど）が
+//   同じタブ同士を隣に寄せる
+// - 塊はタブの多い順に左から並べる。同じ数なら、元々左にあった塊を先にする。1枚だけのタブは
+//   右側に元の順で残る
+// - タブグループの中も同じ規則で並べる。グループの外のタブはグループの外の塊、グループの中の
+//   タブは同じグループの中の塊として扱い、グループをまたいで寄せない（所属が変わるため）
+// - タブグループ自体は動かさず、グループの外のタブを動かして並べる。グループは「左に何枚の
+//   グループ外のタブがあったか」を保ちつつ、塊を分断しない位置（塊の切れ目）に来る。
+//   グループ同士の順番は変わらない
 // - ピン留めタブは動かさない（ピン留めより左には移動できないため）
 
 /** chrome.tabGroups.TAB_GROUP_ID_NONE */
@@ -23,35 +29,98 @@ export type SortableTab = {
 
 type IdentifiedTab = SortableTab & { id: number };
 
-/** 似たタブとみなすキー。URLとして解釈できなければ、そのタブだけのキーにする */
-export function similarTabKey(tab: SortableTab): string {
-  const url = tab.url || tab.pendingUrl;
-  const key = url ? toGroupKey(normalizeUrl(url)) : null;
-  return key ?? `tab:${tab.id ?? tab.index}`;
+function tabUrl(tab: SortableTab): URL | null {
+  const raw = tab.url || tab.pendingUrl;
+  if (!raw) return null;
+  try {
+    return new URL(normalizeUrl(raw));
+  } catch {
+    return null;
+  }
 }
 
-/** 似たタブが隣り合うように並べる。塊は最初に出てきた順、塊の中は元の順 */
-export function clusterSimilarTabs<T extends SortableTab>(tabs: readonly T[]): T[] {
-  const clusters = new Map<string, T[]>();
-  for (const tab of tabs) {
-    const key = similarTabKey(tab);
-    const cluster = clusters.get(key);
-    if (cluster) {
-      cluster.push(tab);
+/** 似たタブとみなすキー（サイト = ホスト名）。ホスト名が無ければ、そのタブだけのキーにする */
+export function similarTabKey(tab: SortableTab): string {
+  const host = tabUrl(tab)?.host.replace(/^www\./, "");
+  return host ? host : `tab:${tab.id ?? tab.index}`;
+}
+
+/** 塊の中で隣に寄せるキー（ホスト名＋パスの先頭1階層。例：github.com/purooji） */
+function subKey(tab: SortableTab): string {
+  const url = tabUrl(tab);
+  return (url && toGroupKey(url.href)) ?? similarTabKey(tab);
+}
+
+/** キーごとにまとめる。まとまりは最初に出てきた順、まとまりの中は元の順 */
+function groupBy<T>(items: readonly T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const group = groups.get(k);
+    if (group) {
+      group.push(item);
     } else {
-      clusters.set(key, [tab]);
+      groups.set(k, [item]);
     }
   }
-  return [...clusters.values()].flat();
+  return [...groups.values()];
+}
+
+/**
+ * 似たタブの塊に分け、タブの多い塊から並べる（同じ数なら元々左にあった塊が先）。
+ * 塊の中は、パスの先頭1階層が同じタブ同士を隣に寄せる
+ */
+export function clusterSimilarTabs<T extends SortableTab>(tabs: readonly T[]): T[][] {
+  return groupBy(tabs, similarTabKey)
+    .map((cluster, order) => ({ cluster, order }))
+    .sort((a, b) => b.cluster.length - a.cluster.length || a.order - b.order)
+    .map(({ cluster }) => groupBy(cluster, subKey).flat());
 }
 
 export type SimilarTabMove = { tabId: number; index: number };
 
 /**
- * 並べ替えの計画。左から順に、各タブを最終位置（ウィンドウ内の index）へ1枚ずつ動かす手順。
- * 動かすタブは常に今の位置より左へ動くので、確定済みの左側は崩れない。
+ * 並べ替えの計画。tabs.move に渡す手順を順に並べたもの（index は移動後のウィンドウ内の位置）。
+ * 左から順に最終位置を確定させていく。タブグループのタブを左へ引き寄せる代わりに、
+ * 前にいるグループ外のタブを一旦右端へ動かすので、グループのタブは常に同じグループの
+ * タブの隣に置かれ、所属が変わらない
  */
 export type SimilarTabSortPlan = { moves: SimilarTabMove[] };
+
+/** 並べ替え後のタブIDの並び（ピン留めを除く） */
+function targetOrder(unpinned: readonly IdentifiedTab[]): number[] {
+  const ungrouped = unpinned.filter((tab) => tab.groupId === TAB_GROUP_ID_NONE);
+  const clusters = clusterSimilarTabs(ungrouped);
+
+  // 塊の切れ目（グループ外のタブを何枚並べた位置か）
+  const boundaries = [0];
+  for (const cluster of clusters) {
+    boundaries.push((boundaries.at(-1) ?? 0) + cluster.length);
+  }
+
+  // 各グループを、元々左にあったグループ外のタブの枚数以上で、一番近い切れ目に置く
+  const groupsAt = new Map<number, IdentifiedTab[][]>();
+  for (const block of groupBy(unpinned, (tab) => String(tab.groupId))) {
+    if (block[0]?.groupId === TAB_GROUP_ID_NONE) continue;
+    const firstIndex = unpinned.indexOf(block[0] as IdentifiedTab);
+    const ungroupedBefore = unpinned
+      .slice(0, firstIndex)
+      .filter((tab) => tab.groupId === TAB_GROUP_ID_NONE).length;
+    const at = boundaries.findIndex((boundary) => boundary >= ungroupedBefore);
+    groupsAt.set(at, [...(groupsAt.get(at) ?? []), clusterSimilarTabs(block).flat()]);
+  }
+
+  const target: number[] = [];
+  boundaries.forEach((_, at) => {
+    for (const group of groupsAt.get(at) ?? []) {
+      target.push(...group.map((tab) => tab.id));
+    }
+    for (const tab of clusters[at] ?? []) {
+      target.push(tab.id);
+    }
+  });
+  return target;
+}
 
 /** ウィンドウのタブから並べ替えの計画を立てる（ブラウザAPIは呼ばない） */
 export function planSimilarTabSort(tabs: readonly SortableTab[]): SimilarTabSortPlan {
@@ -62,38 +131,37 @@ export function planSimilarTabSort(tabs: readonly SortableTab[]): SimilarTabSort
     return { moves: [] };
   }
   const offset = ordered.length - unpinned.length;
+  const last = ordered.length - 1;
+  const grouped = new Set(
+    unpinned.filter((tab) => tab.groupId !== TAB_GROUP_ID_NONE).map((tab) => tab.id),
+  );
 
-  // 塊はタブグループごとに分ける（グループをまたいで寄せると所属が変わるため）
-  const clusterKey = (tab: IdentifiedTab) => `${tab.groupId} ${similarTabKey(tab)}`;
-  const clusters = new Map<string, IdentifiedTab[]>();
-  for (const tab of unpinned) {
-    clusters.set(clusterKey(tab), [...(clusters.get(clusterKey(tab)) ?? []), tab]);
-  }
-
-  // 塊の最初のタブが出てきたところで、塊の残りをその直後に並べる
-  const target: number[] = [];
-  const placed = new Set<number>();
-  for (const tab of unpinned) {
-    if (placed.has(tab.id)) {
-      continue;
-    }
-    for (const member of clusters.get(clusterKey(tab)) ?? []) {
-      target.push(member.id);
-      placed.add(member.id);
-    }
-  }
-
-  // 今の並びを手元で動かしながら、位置が違うタブだけを動かす手順にする
+  const target = targetOrder(unpinned);
+  // 今の並びを手元で動かしながら、左から順に最終位置を確定させる
   const current = unpinned.map((tab) => tab.id);
   const moves: SimilarTabMove[] = [];
-  target.forEach((tabId, i) => {
-    if (current[i] === tabId) {
-      return;
-    }
+  const move = (tabId: number, to: number) => {
     current.splice(current.indexOf(tabId), 1);
-    current.splice(i, 0, tabId);
-    moves.push({ tabId, index: offset + i });
-  });
+    current.splice(to, 0, tabId);
+    moves.push({ tabId, index: offset + to });
+  };
+
+  for (let i = 0; i < target.length; ) {
+    const want = target[i] as number;
+    const here = current[i] as number;
+    if (here === want) {
+      i++;
+    } else if (grouped.has(want) && !grouped.has(here)) {
+      // グループのタブをグループの外へ引き寄せると所属が変わるので、
+      // 前にいるグループ外のタブを右端へどける（あとで最終位置に戻す）
+      move(here, last - offset);
+    } else {
+      // 置く先の右隣は、同じグループのタブか、グループ外のタブ。
+      // 左隣は確定済みのタブなので、グループの所属は変わらない
+      move(want, i);
+      i++;
+    }
+  }
   return { moves };
 }
 
