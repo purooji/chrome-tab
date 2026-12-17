@@ -58,6 +58,10 @@ export function App() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
+      <div className="mb-2 flex items-center gap-3">
+        <img src="/logo-128.png" alt="" width={40} height={40} className="size-10" />
+        <span className="text-3xl font-bold text-ink">Protab</span>
+      </div>
       {authError ? (
         <p role="alert" className="text-sm text-red-600">
           {authError}

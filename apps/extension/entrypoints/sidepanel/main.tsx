@@ -141,8 +141,8 @@ function App() {
   return (
     <>
       <header className="header">
-        <span className="brand-mark">T</span>
-        <strong>Tab Tidy</strong>
+        <img className="brand-mark" src="/icon/48.png" alt="" width={32} height={32} />
+        <strong>Protab</strong>
         {!standalone && (
           <a href={window.location.href} target="_blank" rel="noreferrer">
             タブで開く <ArrowUpRight size={14} aria-hidden="true" />
@@ -293,6 +293,6 @@ function App() {
 
 const root = document.getElementById("root");
 if (!root) {
-  throw new Error("Tab Tidy dashboard is missing its root element.");
+  throw new Error("Protab dashboard is missing its root element.");
 }
 createRoot(root).render(<App />);

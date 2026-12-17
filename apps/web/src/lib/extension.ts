@@ -10,7 +10,7 @@ import {
   type UpdateSettingsRequest,
 } from "@tab-tidy/shared";
 
-// 拡張機能（Tab Tidy）とのやり取り。利用ログは拡張機能のIndexedDBにしか無いため、
+// 拡張機能（Protab）とのやり取り。利用ログは拡張機能のIndexedDBにしか無いため、
 // manifest の externally_connectable で許可されたこのページから chrome.runtime.sendMessage で問い合わせる。
 
 /** 開発用の固定ID（wxt.config.ts の key から決まる）。本番は VITE_EXTENSION_ID で上書きする */

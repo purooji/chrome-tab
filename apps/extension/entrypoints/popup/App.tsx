@@ -351,10 +351,8 @@ export default function App() {
     <main className="popup">
       <header className="popup-header">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            T
-          </span>
-          <span className="brand-name">tabloom</span>
+          <img className="brand-mark" src="/icon/48.png" alt="" width={30} height={30} />
+          <span className="brand-name">Protab</span>
         </div>
         {!loading && session ? (
           <AccountMenu
