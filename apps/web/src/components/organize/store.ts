@@ -146,10 +146,14 @@ export const organizeActions = {
     }
   },
 
-  /** 似たタブ（同じサイト）を隣り合うように並べ替える。並べ替えは元に戻せない */
+  /**
+   * 似たタブ（同じサイト）を隣り合うように並べ替える。並べ替えは元に戻せない。
+   * 「直前の整理を元に戻す」で、並べ替えより前に閉じたタブが開き直されないよう、覚えていたタブは忘れる
+   */
   async sortSimilarTabs(): Promise<void> {
     try {
       await sortBrowserTabs();
+      setState({ undoTabs: null });
     } finally {
       await load();
     }
