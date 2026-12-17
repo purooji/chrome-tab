@@ -94,7 +94,6 @@ input:disabled {
   font-size: 12px;
 }
 
-.action:first-child,
 .edit-button {
   color: white;
   background: var(--green);
@@ -116,10 +115,6 @@ input:disabled {
 .detail {
   color: var(--muted);
   font-size: 12px;
-}
-
-.action:first-child :is(svg, .detail) {
-  color: inherit;
 }
 
 .section-heading {
@@ -174,4 +169,15 @@ h1 {
   padding: 3px 10px;
   background: var(--mint);
   border-radius: 999px;
+}
+
+/* 並べ替える似たタブが無いときの「整理する」（押せない状態） */
+.action-idle {
+  color: var(--muted);
+  background: #eef1ef;
+  cursor: not-allowed;
+}
+
+.action-idle .label svg {
+  color: inherit;
 }
