@@ -17,7 +17,7 @@ URL・タイトルなどの閲覧データはサーバーに送らない方針�
 | `id`              | `number`（自動採番）     | Dexieの`++id`                                                                                                                                                                                   |
 | `tabId`           | `number`                 | 開いている間の照合用。ブラウザ再起動で振り直されるため、閉じた後の集計には使わない                                                                                                              |
 | `windowId`        | `number`                 |                                                                                                                                                                                                 |
-| `url`             | `string`                 | ログ用に正規化したURL（`usage-log/url.ts`の`toLogUrl`。`normalizeUrl`に加えてクエリもすべて除く。検索語・トークンを端末内にも残さず、提案からプリセット＝サーバーに入り込まないようにするため） |
+| `url`             | `string`                 | ログ用に正規化したURL（`usage-log/url.ts`の`toLogUrl`。`normalizeUrl`に加えてクエリとハッシュも除く。検索語・トークンを端末内にも残さず、提案からプリセット＝サーバーに入り込まないようにするため） |
 | `domain`          | `string`                 | ホスト名                                                                                                                                                                                        |
 | `groupKey`        | `string`                 | ホスト名＋パス先頭1階層（`@tab-tidy/shared`の`toGroupKey`。例：`github.com/purooji`）                                                                                                           |
 | `title`           | `string`                 | タブのタイトル（変わったら更新）                                                                                                                                                                |

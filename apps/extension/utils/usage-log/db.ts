@@ -9,7 +9,7 @@ export type TabEvent = {
   tabId: number;
   windowId: number;
   /**
-   * toLogUrl 済みのURL（normalizeUrl したうえでクエリも除く）。
+   * toLogUrl 済みのURL（normalizeUrl したうえでクエリとハッシュも除く）。
    * 検索語やトークンを残さないため。提案からプリセットとしてサーバーに保存されうる
    */
   url: string;

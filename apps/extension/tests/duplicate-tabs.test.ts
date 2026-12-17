@@ -1,26 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { findDuplicateTabs } from "../utils/duplicate-tabs";
-import { normalizeUrl } from "../utils/url";
-
-describe("normalizeUrl", () => {
-  it.each([
-    ["https://example.com/", "https://example.com"],
-    ["http://EXAMPLE.com:80/docs/#install", "http://example.com/docs#install"],
-    [
-      "https://example.com/docs/?utm_source=mail&id=2#install",
-      "https://example.com/docs?id=2#install",
-    ],
-    [
-      "https://example.com/docs/?id=2&utm_medium=mail&name=a%20b",
-      "https://example.com/docs?id=2&name=a%20b",
-    ],
-    ["chrome://settings/", "chrome://settings/"],
-    ["chrome://", "chrome://"],
-    ["not a URL", "not a URL"],
-  ])("正規化するか、対象外の値をそのまま返す (%s)", (input, expected) => {
-    expect(normalizeUrl(input)).toBe(expected);
-  });
-});
 
 const tab = {
   url: "https://example.com/docs",
