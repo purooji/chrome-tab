@@ -1,0 +1,79 @@
+import { useEffect, useRef } from "react";
+
+type Props = {
+  candidates: readonly { id: number; title: string; url: string }[];
+  selectedIds: ReadonlySet<number>;
+  onToggle: (id: number, checked: boolean) => void;
+  busy: boolean;
+  message: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+export default function DuplicateReviewDialog({
+  candidates,
+  selectedIds,
+  onToggle,
+  busy,
+  message,
+  onCancel,
+  onConfirm,
+}: Props) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="duplicate-review"
+      aria-labelledby="duplicate-review-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onCancel();
+      }}
+    >
+      <header className="duplicate-review-header">
+        <h2 id="duplicate-review-heading">閉じるタブ（{candidates.length}件）</h2>
+        <div className="duplicate-review-actions">
+          <button type="button" className="edit-button" disabled={busy} onClick={onCancel}>
+            キャンセル
+          </button>
+          <button
+            type="button"
+            className="edit-button"
+            disabled={busy || selectedIds.size === 0}
+            onClick={onConfirm}
+          >
+            {busy ? "確認中…" : `${selectedIds.size}件を閉じる`}
+          </button>
+        </div>
+      </header>
+      <p role="status" hidden={!message}>
+        {message}
+      </p>
+      <ul className="duplicate-review-list">
+        {candidates.map(({ id, title, url }) => (
+          <li key={id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={selectedIds.has(id)}
+                disabled={busy}
+                onChange={(event) => onToggle(id, event.currentTarget.checked)}
+              />
+              <span>
+                <strong>{title}</strong>
+                <span className="detail">{url}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </dialog>
+  );
+}

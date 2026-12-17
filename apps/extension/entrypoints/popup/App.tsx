@@ -10,12 +10,18 @@ import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
+import DuplicateReviewDialog from "./DuplicateReviewDialog";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles, sortsSimilar: true },
-  { label: "重複を削除", detail: "重複タブをまとめて閉じる", icon: Copy, closesDuplicates: true },
+  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, closesDuplicates: true },
   { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
 ];
+
+async function loadDuplicateCandidates() {
+  const tabs = await browser.tabs.query({ currentWindow: true });
+  return findDuplicateTabs(tabs).flatMap(({ tabs }) => tabs.filter((tab) => !tab.keep));
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -24,11 +30,15 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [closingDuplicates, setClosingDuplicates] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+  const [duplicateCandidates, setDuplicateCandidates] = useState<
+    Awaited<ReturnType<typeof loadDuplicateCandidates>>
+  >([]);
+  const [selectedDuplicateIds, setSelectedDuplicateIds] = useState<Set<number>>(new Set());
+  const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
   // 今のウィンドウに並べ替えが必要な似たタブがあるか。無ければ「整理する」を押せなくする
   const [canSortTabs, setCanSortTabs] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");
 
   const refreshCanSortTabs = useCallback(async () => {
     try {
@@ -114,7 +124,7 @@ export default function App() {
   };
 
   async function sortTabs() {
-    if (closingDuplicates || sortingTabs || !canSortTabs) return;
+    if (checkingDuplicates || sortingTabs || !canSortTabs) return;
 
     setSortingTabs(true);
     setActionMessage("");
@@ -133,28 +143,52 @@ export default function App() {
     }
   }
 
-  async function closeDuplicates() {
-    if (closingDuplicates || sortingTabs) return;
+  async function reviewDuplicates() {
+    if (checkingDuplicates || sortingTabs) return;
 
-    setClosingDuplicates(true);
+    setCheckingDuplicates(true);
     setActionMessage("重複タブを確認中…");
     try {
-      const tabs = await browser.tabs.query({ currentWindow: true });
-      const ids = findDuplicateTabs(tabs).flatMap(({ tabs }) =>
-        tabs.filter((tab) => !tab.keep).map((tab) => tab.id),
-      );
+      const candidates = await loadDuplicateCandidates();
+      setDuplicateCandidates(candidates);
+      setSelectedDuplicateIds(new Set(candidates.map(({ id }) => id)));
+      setActionMessage(candidates.length ? "" : "閉じられる重複タブはありません。");
+    } catch {
+      setActionMessage("重複タブを確認できませんでした。");
+    } finally {
+      setCheckingDuplicates(false);
+    }
+  }
 
-      if (ids.length === 0) {
-        setActionMessage("閉じられる重複タブはありません。");
+  async function closeDuplicates() {
+    const selected = duplicateCandidates.filter(({ id }) => selectedDuplicateIds.has(id));
+    if (checkingDuplicates || sortingTabs || selected.length === 0) return;
+
+    setCheckingDuplicates(true);
+    try {
+      const latest = await loadDuplicateCandidates();
+      const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
+      const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
+      if (stillEligible.length !== selected.length) {
+        setDuplicateCandidates(latest);
+        setSelectedDuplicateIds(new Set(stillEligible.map(({ id }) => id)));
+        setActionMessage(
+          latest.length
+            ? "タブの状態が変わりました。閉じる候補をもう一度確認してください。"
+            : "タブの状態が変わり、閉じられる重複タブはなくなりました。",
+        );
         return;
       }
 
+      const ids = stillEligible.map(({ id }) => id);
       await browser.tabs.remove(ids);
+      setDuplicateCandidates([]);
       setActionMessage(`${ids.length}件の重複タブを閉じました。`);
     } catch {
-      setActionMessage("重複タブの削除を完了できませんでした。");
+      setDuplicateCandidates([]);
+      setActionMessage("重複タブの削除を完了できませんでした。候補を確認し直してください。");
     } finally {
-      setClosingDuplicates(false);
+      setCheckingDuplicates(false);
       // タブが減ると並べ替えの要否も変わる
       await refreshCanSortTabs();
     }
@@ -180,13 +214,13 @@ export default function App() {
             key={label}
             disabled={
               !(closesDuplicates || sortsSimilar) ||
-              closingDuplicates ||
+              checkingDuplicates ||
               sortingTabs ||
               (sortsSimilar && !canSortTabs)
             }
             onClick={
               closesDuplicates
-                ? () => void closeDuplicates()
+                ? () => void reviewDuplicates()
                 : sortsSimilar
                   ? () => void sortTabs()
                   : undefined
@@ -200,9 +234,31 @@ export default function App() {
           </button>
         ))}
       </div>
-      <p role="status" hidden={!actionMessage}>
+      <p role="status" hidden={!actionMessage || duplicateCandidates.length > 0}>
         {actionMessage}
       </p>
+
+      {duplicateCandidates.length > 0 && (
+        <DuplicateReviewDialog
+          candidates={duplicateCandidates}
+          selectedIds={selectedDuplicateIds}
+          onToggle={(id, checked) => {
+            setSelectedDuplicateIds((previous) => {
+              const next = new Set(previous);
+              if (checked) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+          }}
+          busy={checkingDuplicates}
+          message={actionMessage}
+          onCancel={() => {
+            setDuplicateCandidates([]);
+            setActionMessage("");
+          }}
+          onConfirm={() => void closeDuplicates()}
+        />
+      )}
 
       <section aria-labelledby="presets-heading">
         <div className="section-heading">

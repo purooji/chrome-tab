@@ -1,4 +1,4 @@
-import { normalizeUrl } from "./url";
+import { normalizeUrl } from "@tab-tidy/shared";
 
 type Tab = {
   id?: number;
