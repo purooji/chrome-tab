@@ -3,10 +3,11 @@ import type { PresetSummary } from "@tab-tidy/shared";
 import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { browser } from "wxt/browser";
-import { signInWithGoogle, signOut } from "../../utils/auth";
+import { signOut } from "../../utils/auth";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
+import { requestSignIn } from "../../utils/sign-in";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
 import {
@@ -38,6 +39,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   // 閉じる候補を集めている・閉じている最中か
   const [checkingTabs, setCheckingTabs] = useState(false);
   // 確認ダイアログに出している候補（種類と候補を一緒に持つ）。null なら出していない
@@ -102,12 +104,32 @@ export default function App() {
       });
   }, [session]);
 
-  const handleLogin = () => {
+  // 認証はBackgroundで行う。通常は認証ウィンドウへフォーカスが移った時点でポップアップが閉じ、
+  // 次回表示時の getSession() でセッションが反映される。以下はポップアップが残っている場合の処理。
+  const handleLogin = async () => {
+    if (signingIn) {
+      return;
+    }
+    setSigningIn(true);
     setAuthError(null);
-    signInWithGoogle().catch((error: unknown) => {
+    try {
+      const result = await requestSignIn();
+      if (result.ok) {
+        // Background側のSupabaseクライアントが保存したセッションは onAuthStateChange で
+        // 通知されないため、storageから読み直す
+        if (supabase) {
+          const { data } = await supabase.auth.getSession();
+          setSession(data.session);
+        }
+      } else {
+        setAuthError(result.error);
+      }
+    } catch (error) {
       console.error(error);
       setAuthError("ログインに失敗しました。もう一度お試しください。");
-    });
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   const handleOpenPreset = async ({ id, name, urls }: PresetSummary) => {
@@ -291,8 +313,14 @@ export default function App() {
               ログアウト
             </button>
           ) : (
-            <button type="button" className="edit-button" onClick={handleLogin}>
-              ログイン
+            <button
+              type="button"
+              className="edit-button"
+              onClick={handleLogin}
+              disabled={signingIn}
+              aria-busy={signingIn}
+            >
+              {signingIn ? "ログイン中…" : "ログイン"}
             </button>
           )}
         </div>
