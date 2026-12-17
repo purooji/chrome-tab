@@ -5,7 +5,7 @@ import { dismissPresetSuggestion, fetchPresetSuggestions } from "../../lib/exten
 import { PresetSiteIcon } from "./PresetSiteIcon";
 import { hostOf } from "./site";
 
-const COLLAPSED_STORAGE_KEY = "tabloom:preset-suggestions-collapsed";
+const COLLAPSED_STORAGE_KEY = "protab:preset-suggestions-collapsed";
 
 type PresetSuggestionsProps = {
   /** 保存済みのプリセットのURL。これと重なる候補は出さない */

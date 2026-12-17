@@ -70,7 +70,7 @@ export function GeneralSettingsPage() {
           role="alert"
           className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-ink"
         >
-          拡張機能が見つかりません。tabloom の拡張機能を入れてから、このページを開き直してください。
+          拡張機能が見つかりません。Protab の拡張機能を入れてから、このページを開き直してください。
         </p>
       ) : null}
       {load.status === "error" ? (
