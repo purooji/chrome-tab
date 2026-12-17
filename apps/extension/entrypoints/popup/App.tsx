@@ -18,6 +18,7 @@ import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
+import { WEB_FEATURES_ENABLED } from "../../utils/release";
 import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
@@ -363,15 +364,18 @@ export default function App() {
         ) : null}
       </header>
 
-      <label className="search-box">
-        <Search size={17} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="タイトル・URLで検索"
-          placeholder="タイトル・URLで検索"
-          disabled
-        />
-      </label>
+      {/* 検索はまだ仮置き（押せない）なので、ストア向けの版では出さない */}
+      {WEB_FEATURES_ENABLED ? (
+        <label className="search-box">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="タイトル・URLで検索"
+            placeholder="タイトル・URLで検索"
+            disabled
+          />
+        </label>
+      ) : null}
 
       <div className="actions">
         <ActionTile
@@ -441,69 +445,74 @@ export default function App() {
         />
       )}
 
-      <section aria-labelledby="presets-heading">
-        <div className="section-heading">
-          <h1 id="presets-heading">プリセット</h1>
-          {session ? (
-            <div className="section-tools">
-              <PageArrows page={currentPage} total={presets.length} onPageChange={setPage} />
-              {openPresetsPage ? (
-                <button type="button" className="edit-button" onClick={openPresetsPage}>
-                  <Pencil size={15} aria-hidden="true" />
-                  追加・編集
-                </button>
+      {/* プリセットとログイン・Webの設定ページは、Webアプリを公開するまで出さない（utils/release.ts） */}
+      {WEB_FEATURES_ENABLED ? (
+        <>
+          <section aria-labelledby="presets-heading">
+            <div className="section-heading">
+              <h1 id="presets-heading">プリセット</h1>
+              {session ? (
+                <div className="section-tools">
+                  <PageArrows page={currentPage} total={presets.length} onPageChange={setPage} />
+                  {openPresetsPage ? (
+                    <button type="button" className="edit-button" onClick={openPresetsPage}>
+                      <Pencil size={15} aria-hidden="true" />
+                      追加・編集
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
-        {authError ? (
-          <p role="alert" className="auth-error">
-            {authError}
-          </p>
-        ) : null}
-        {presetError ? (
-          <p role="alert" className="auth-error">
-            {presetError}
-          </p>
-        ) : null}
-        {loading ? null : session ? (
-          presets.length > 0 ? (
-            <PresetPager
-              presets={presets}
-              page={currentPage}
-              onPageChange={setPage}
-              openingId={openingId}
-              onOpen={(preset) => void handleOpenPreset(preset)}
-            />
-          ) : (
-            <p className="presets-empty">
-              プリセットはまだありません。「追加・編集」から作れます。
-            </p>
-          )
-        ) : (
+            {authError ? (
+              <p role="alert" className="auth-error">
+                {authError}
+              </p>
+            ) : null}
+            {presetError ? (
+              <p role="alert" className="auth-error">
+                {presetError}
+              </p>
+            ) : null}
+            {loading ? null : session ? (
+              presets.length > 0 ? (
+                <PresetPager
+                  presets={presets}
+                  page={currentPage}
+                  onPageChange={setPage}
+                  openingId={openingId}
+                  onOpen={(preset) => void handleOpenPreset(preset)}
+                />
+              ) : (
+                <p className="presets-empty">
+                  プリセットはまだありません。「追加・編集」から作れます。
+                </p>
+              )
+            ) : (
+              <button
+                type="button"
+                className="login-button"
+                onClick={() => void handleLogin()}
+                disabled={signingIn}
+                aria-busy={signingIn}
+              >
+                <LogIn size={18} aria-hidden="true" />
+                {signingIn ? "ログイン中…" : "Googleでログイン"}
+              </button>
+            )}
+          </section>
+
           <button
             type="button"
-            className="login-button"
-            onClick={() => void handleLogin()}
-            disabled={signingIn}
-            aria-busy={signingIn}
+            className="open-tabs"
+            disabled={!openOrganizePage}
+            onClick={openOrganizePage ?? undefined}
           >
-            <LogIn size={18} aria-hidden="true" />
-            {signingIn ? "ログイン中…" : "Googleでログイン"}
+            <ArrowUpRight size={18} aria-hidden="true" />
+            <span className="open-tabs-label">開いているタブを詳しく見る</span>
+            <span className="tab-count">{summary ? `${summary.tabCount}件` : "…"}</span>
           </button>
-        )}
-      </section>
-
-      <button
-        type="button"
-        className="open-tabs"
-        disabled={!openOrganizePage}
-        onClick={openOrganizePage ?? undefined}
-      >
-        <ArrowUpRight size={18} aria-hidden="true" />
-        <span className="open-tabs-label">開いているタブを詳しく見る</span>
-        <span className="tab-count">{summary ? `${summary.tabCount}件` : "…"}</span>
-      </button>
+        </>
+      ) : null}
 
       {toast ? <PopupToast {...toast} onClose={() => setToast(null)} /> : null}
     </main>
