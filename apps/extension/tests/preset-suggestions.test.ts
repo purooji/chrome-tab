@@ -204,10 +204,18 @@ describe("suggestPresets", () => {
     const sitesOf = (count: number) =>
       Array.from({ length: count }, (_, n) => `https://site${n}.example/path`);
 
+    // CIは遅いマシンで他のテストファイルと同時に動くので、1回だけ測ると初回のJITや
+    // 他の処理の割り込みまで数えてしまう（ローカル22msがCIで115msになった）。
+    // 1回ならしてから3回測り、一番速い値で計算そのものの時間を見る
     function measure(events: SuggestionEvent[]) {
-      const started = performance.now();
       const result = suggestPresets(events, []);
-      return { result, elapsed: performance.now() - started };
+      let elapsed = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 3; i++) {
+        const started = performance.now();
+        suggestPresets(events, []);
+        elapsed = Math.min(elapsed, performance.now() - started);
+      }
+      return { result, elapsed };
     }
 
     it("90日分の現実的なログ（約4000件）なら100ms以内", () => {

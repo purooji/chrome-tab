@@ -4,6 +4,7 @@ export {
   type PresetRow,
   type PresetSummary,
   presetInputSchema,
+  presetOrderSchema,
   presetRowSchema,
   presetSummarySchema,
 } from "./preset";
@@ -22,5 +23,12 @@ export {
   type PresetSuggestion,
   presetSuggestionSchema,
 } from "./preset-suggestion";
-export { createPreset, deletePreset, listPresets, updatePreset } from "./presets-api";
+export {
+  createPreset,
+  deletePreset,
+  listPresets,
+  reorderPresets,
+  StalePresetOrderError,
+  updatePreset,
+} from "./presets-api";
 export { normalizeUrl, toGroupKey } from "./url";

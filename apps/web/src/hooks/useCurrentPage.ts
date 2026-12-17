@@ -1,12 +1,35 @@
 import { useSyncExternalStore } from "react";
 
-export type PageId = "presets" | "organize";
+/** URLの # 以降で表すページ。「プリセット」「タブの整理」はサブページを / でつなぐ */
+export const PAGE_IDS = [
+  "presets",
+  "presets/order",
+  "organize/open",
+  "organize/duplicates",
+  "organize/unused",
+  "settings",
+  "help",
+] as const;
+
+export type PageId = (typeof PAGE_IDS)[number];
 
 const DEFAULT_PAGE: PageId = "presets";
 
+/** 以前のURLや、サブページを省いたURLの読み替え先 */
+const ALIASES: Record<string, PageId> = {
+  organize: "organize/open",
+};
+
+function isPageId(value: string): value is PageId {
+  return (PAGE_IDS as readonly string[]).includes(value);
+}
+
 export function getPageFromHash(hash: string): PageId {
   const id = hash.replace(/^#/, "");
-  return id === "presets" || id === "organize" ? id : DEFAULT_PAGE;
+  if (isPageId(id)) {
+    return id;
+  }
+  return ALIASES[id] ?? DEFAULT_PAGE;
 }
 
 function subscribe(onChange: () => void) {

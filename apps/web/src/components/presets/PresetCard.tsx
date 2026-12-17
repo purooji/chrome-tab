@@ -1,105 +1,116 @@
-import { Plus, SquareDot, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { PresetTabRow } from "./PresetTabRow";
+import { Copy, Folder, PenLine, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Menu } from "../common/Menu";
+import { AddUrlForm } from "./AddUrlForm";
+import { PresetUrlList } from "./PresetUrlList";
 
 type PresetCardProps = {
   name: string;
   urls: string[];
   error: string | null;
-  onNameChange: (name: string) => void;
-  onAddUrl: (url: string) => void;
-  onRemoveUrl: (index: number) => void;
+  onRename: (name: string) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
+  /** 追加できたら null、できなかったら理由を返す */
+  onAddUrl: (url: string) => string | null;
+  onRemoveUrl: (index: number) => void;
+  onMoveUrl: (from: number, to: number) => void;
 };
 
-/** プリセット1件分のカード。並び替えはPhase 2でつなぐ */
+/** プリセット1件分のカード。変更はその場で保存される */
 export function PresetCard({
   name,
   urls,
   error,
-  onNameChange,
+  onRename,
+  onDuplicate,
+  onDelete,
   onAddUrl,
   onRemoveUrl,
-  onDelete,
+  onMoveUrl,
 }: PresetCardProps) {
-  const [newUrl, setNewUrl] = useState("");
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isEditing = editingName !== null;
 
-  const handleAddUrl = () => {
-    const trimmed = newUrl.trim();
-    if (!trimmed || urls.includes(trimmed)) return;
-    onAddUrl(trimmed);
-    setNewUrl("");
+  useEffect(() => {
+    if (isEditing) {
+      inputRef.current?.select();
+    }
+  }, [isEditing]);
+
+  const commitName = () => {
+    if (editingName === null) return;
+    const trimmed = editingName.trim();
+    setEditingName(null);
+    // 空にしたときや変えていないときは保存しない（元の名前に戻る）
+    if (trimmed && trimmed !== name) {
+      onRename(trimmed);
+    }
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-white px-5 py-4">
+    <section className="flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-4">
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"
+          className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-brand"
         >
-          <SquareDot size={18} />
+          <Folder size={18} />
         </span>
-        <input
-          type="text"
-          value={name}
-          onChange={(event) => onNameChange(event.target.value)}
-          placeholder="プリセット名"
-          aria-label="プリセット名"
-          className="min-w-0 flex-1 text-[17px] leading-6 font-bold text-ink outline-none"
+        <div className="min-w-0 flex-1">
+          {isEditing ? (
+            <input
+              ref={inputRef}
+              type="text"
+              value={editingName}
+              onChange={(event) => setEditingName(event.target.value)}
+              onBlur={commitName}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitName();
+                } else if (event.key === "Escape") {
+                  setEditingName(null);
+                }
+              }}
+              aria-label="プリセットの名前"
+              className="h-8 w-full rounded-md border border-brand px-2 text-[17px] font-bold text-ink outline-none"
+            />
+          ) : (
+            <h2 className="truncate text-[17px] leading-7 font-bold text-ink">{name}</h2>
+          )}
+          <p className="text-[13px] text-muted">{urls.length}件のタブ</p>
+        </div>
+        <Menu
+          label={`${name}のメニュー`}
+          items={[
+            { label: "名前を変更", icon: PenLine, onSelect: () => setEditingName(name) },
+            { label: "複製する", icon: Copy, onSelect: onDuplicate },
+            {
+              label: "プリセットを削除",
+              icon: Trash2,
+              onSelect: onDelete,
+              danger: true,
+              separatorBefore: true,
+            },
+          ]}
         />
-        <button
-          type="button"
-          onClick={onDelete}
-          aria-label={`${name || "プリセット"}を削除`}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted"
-        >
-          <Trash2 size={16} aria-hidden="true" />
-        </button>
       </div>
 
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-danger">
+        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger">
           {error}
         </p>
       ) : null}
 
-      <div className="mt-4">
-        <div className="flex items-baseline gap-3">
-          <h3 className="text-sm font-bold text-ink">登録済みのタブ</h3>
-          <span className="text-[11px] text-muted">ドラッグして並び替え</span>
-        </div>
-        <ul className="mt-2 flex flex-col gap-2">
-          {urls.map((url, index) => (
-            <PresetTabRow key={url} url={url} onRemove={() => onRemoveUrl(index)} />
-          ))}
-        </ul>
-      </div>
-
-      <div className="mt-3 flex items-center gap-2">
-        <input
-          type="url"
-          value={newUrl}
-          onChange={(event) => setNewUrl(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              handleAddUrl();
-            }
-          }}
-          placeholder="https://example.com"
-          aria-label="追加するURL"
-          className="h-10 flex-1 rounded-lg border border-line bg-white px-3 text-sm text-ink"
-        />
-        <button
-          type="button"
-          onClick={handleAddUrl}
-          className="flex h-10 items-center gap-2 rounded-lg border border-brand px-3 text-sm font-medium text-brand"
-        >
-          <Plus size={16} aria-hidden="true" />
-          URLを追加
-        </button>
-      </div>
+      <PresetUrlList
+        urls={urls}
+        canRemove={urls.length > 1}
+        onRemove={onRemoveUrl}
+        onMove={onMoveUrl}
+      />
+      <AddUrlForm onAdd={onAddUrl} />
     </section>
   );
 }

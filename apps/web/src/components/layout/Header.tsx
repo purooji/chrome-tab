@@ -14,9 +14,6 @@ export function Header({ onLogout }: HeaderProps) {
         </span>
         <span className="text-2xl font-bold text-ink">tabloom</span>
       </div>
-      <p className="ml-3.5 border-l border-line py-1 pl-3.5 text-[13px] text-muted">
-        Chrome 拡張機能の設定
-      </p>
       <button
         type="button"
         onClick={onLogout}
