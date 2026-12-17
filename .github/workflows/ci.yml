@@ -32,6 +32,11 @@ jobs:
       - name: 型チェック (tsc)
         run: pnpm typecheck
 
+      - name: ローカルSupabase起動 + マイグレーション適用
+        run: |
+          pnpm exec supabase start
+          pnpm exec supabase db reset
+
       - name: テスト (Vitest)
         run: pnpm test
 

@@ -1,0 +1,290 @@
+import { AppWindow, ArrowUpRight, Clock, Copy, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { browser } from "wxt/browser";
+import { findDuplicateTabs } from "../../utils/duplicate-tabs";
+import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
+import "./style.css";
+
+async function loadTabs() {
+  // ページ本文にはアクセスせず、現在のウィンドウのタブ情報で判定する。
+  const openTabs = await browser.tabs.query({ currentWindow: true });
+  const tabs = openTabs.flatMap((tab) =>
+    tab.id === undefined || !tab.url || tab.url === window.location.href
+      ? []
+      : [{ ...tab, id: tab.id, url: tab.url }],
+  );
+  return { tabs, groups: findDuplicateTabs(tabs) };
+}
+
+type Snapshot = Awaited<ReturnType<typeof loadTabs>>;
+type Filter = "all" | "duplicates" | "unused";
+
+function getDomain(url: string) {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname || parsed.protocol;
+  } catch {
+    return "その他";
+  }
+}
+
+function App() {
+  const [snapshot, setSnapshot] = useState<Snapshot>({ tabs: [], groups: [] });
+  const [selected, setSelected] = useState<Map<number, string>>(new Map());
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState("");
+  const [standalone, setStandalone] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    setSelected(new Map());
+    try {
+      setSnapshot(await loadTabs());
+      setMessage("");
+    } catch {
+      setMessage("タブ一覧を取得できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    void browser.tabs
+      .getCurrent()
+      .then((tab) => setStandalone(tab !== undefined))
+      .catch(() => {});
+  }, [refresh]);
+
+  const duplicates = new Map(
+    snapshot.groups.flatMap(({ tabs }) => tabs.map((tab) => [tab.id, tab])),
+  );
+  const candidates = [...duplicates.values()].filter((tab) => !tab.keep);
+  // ポップアップの「未使用を削除」と同じ基準（表示中・ピン留め・音が出ているタブは含めない）
+  const unused = new Set(findUnusedTabs(snapshot.tabs, Date.now()).map((tab) => tab.id));
+  const search = query.trim().toLowerCase();
+  const domains = new Map<string, Snapshot["tabs"]>();
+
+  for (const tab of snapshot.tabs) {
+    if (filter === "duplicates" && !duplicates.has(tab.id)) continue;
+    if (filter === "unused" && !unused.has(tab.id)) continue;
+    if (!tab.title?.toLowerCase().includes(search) && !tab.url.toLowerCase().includes(search))
+      continue;
+
+    const domain = getDomain(tab.url);
+    const tabs = domains.get(domain) ?? [];
+    tabs.push(tab);
+    domains.set(domain, tabs);
+  }
+
+  function toggleTabs(tabs: readonly { id: number; url: string }[], checked: boolean) {
+    setSelected((previous) => {
+      const next = new Map(previous);
+      for (const { id, url } of tabs) {
+        if (checked) next.set(id, url);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  async function closeTabs(selection: ReadonlyMap<number, string>) {
+    if (busy || selection.size === 0) return;
+    setBusy(true);
+    setSelected(new Map());
+    try {
+      // 選択後に URL が変わったタブや、閉じる候補から外れたタブを再確認する。
+      const latest = await loadTabs();
+      const ids = latest.groups.flatMap(({ tabs }) =>
+        tabs.filter((tab) => !tab.keep && selection.get(tab.id) === tab.url).map((tab) => tab.id),
+      );
+
+      if (ids.length !== selection.size) {
+        setSnapshot(latest);
+        setMessage("タブの状態が変わりました。閉じるタブを選び直してください。");
+        return;
+      }
+
+      await browser.tabs.remove(ids);
+      setSnapshot(await loadTabs());
+      setMessage(`${ids.length}件のタブを閉じました。`);
+    } catch {
+      setMessage("操作を完了できませんでした。一覧を更新して確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const stats = [
+    {
+      id: "all",
+      label: "開いているタブ",
+      count: snapshot.tabs.length,
+      icon: AppWindow,
+      tone: "mint",
+    },
+    { id: "duplicates", label: "重複候補", count: candidates.length, icon: Copy, tone: "red" },
+    { id: "unused", label: "長期間未使用", count: unused.size, icon: Clock, tone: "amber" },
+  ] as const;
+
+  return (
+    <>
+      <header className="header">
+        <span className="brand-mark">T</span>
+        <strong>Tab Tidy</strong>
+        {!standalone && (
+          <a href={window.location.href} target="_blank" rel="noreferrer">
+            タブで開く <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        )}
+      </header>
+      <main>
+        <h1>タブの整理</h1>
+        <p className="description">現在のウィンドウのタブを確認し、重複を整理できます。</p>
+
+        <div className="stats">
+          {stats.map(({ id, label, count, icon: Icon, tone }) => (
+            <button
+              key={id}
+              type="button"
+              className={`stat ${tone}`}
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+            >
+              <span className="tile">
+                <Icon size={16} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>{count}件</strong> {label}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="toolbar">
+          <label className="search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="タイトル・URLで検索"
+              placeholder="タイトル・URLで検索"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </label>
+          <button type="button" className="plain" disabled={busy} onClick={() => void refresh()}>
+            <RefreshCw size={14} aria-hidden="true" /> 更新
+          </button>
+        </div>
+
+        <div className="selection">
+          <span>選択中 {selected.size}件</span>
+          <button
+            type="button"
+            className="plain"
+            disabled={busy || !selected.size}
+            onClick={() => void closeTabs(selected)}
+          >
+            選択したタブを閉じる <ArrowUpRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+        {(message || busy) && <p role="status">{busy ? "処理中…" : message}</p>}
+
+        <section className="list" aria-labelledby="tabs-heading">
+          <h2 id="tabs-heading">開いているタブ</h2>
+          {!busy && domains.size === 0 && <p className="description">該当するタブはありません。</p>}
+          {[...domains].map(([domain, tabs]) => {
+            const selectable = tabs.filter((tab) => duplicates.get(tab.id)?.keep === false);
+            const allSelected =
+              selectable.length > 0 && selectable.every((tab) => selected.has(tab.id));
+
+            return (
+              <details key={domain} open>
+                <summary>
+                  {domain} <span>{tabs.length}件</span>
+                </summary>
+                {selectable.length > 0 && (
+                  <button
+                    type="button"
+                    className="plain group-action"
+                    disabled={busy}
+                    onClick={() => toggleTabs(selectable, !allSelected)}
+                  >
+                    {allSelected ? "候補の選択を解除" : "重複候補をすべて選択"}
+                  </button>
+                )}
+                {tabs.map((tab) => {
+                  const duplicate = duplicates.get(tab.id);
+                  return (
+                    <label className="tab-row" key={tab.id}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(tab.id)}
+                        disabled={busy || duplicate?.keep !== false}
+                        onChange={(event) => toggleTabs([tab], event.currentTarget.checked)}
+                      />
+                      <span className="tile mint">
+                        <AppWindow size={14} aria-hidden="true" />
+                      </span>
+                      <span className="tab-text">
+                        <strong>{tab.title || tab.url}</strong>
+                        <small>{tab.url}</small>
+                      </span>
+                      {duplicate && (
+                        <span className={`badge ${duplicate.keep ? "mint" : "red"}`}>
+                          {duplicate.keep ? "残す" : "重複"}
+                        </span>
+                      )}
+                      {unused.has(tab.id) && (
+                        <span className="badge amber">{DEFAULT_UNUSED_TAB_DAYS}日以上未使用</span>
+                      )}
+                    </label>
+                  );
+                })}
+              </details>
+            );
+          })}
+        </section>
+
+        <section aria-labelledby="preview-heading">
+          <h2 id="preview-heading">整理のプレビュー</h2>
+          <div className="preview">
+            <div className="preview-title">
+              <span className="tile red">
+                <Copy size={16} aria-hidden="true" />
+              </span>
+              <strong>重複タブを削除</strong>
+              <span className="badge red">{candidates.length}件</span>
+            </div>
+            {candidates.length > 0 ? (
+              <ul>
+                {candidates.slice(0, 3).map((tab) => (
+                  <li key={tab.id}>{tab.title}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="description">閉じられる重複タブはありません。</p>
+            )}
+            <button
+              className="close-all"
+              type="button"
+              disabled={busy || candidates.length === 0}
+              onClick={() => void closeTabs(new Map(candidates.map((tab) => [tab.id, tab.url])))}
+            >
+              重複候補 {candidates.length}件を閉じる
+            </button>
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}
+
+const root = document.getElementById("root");
+if (!root) {
+  throw new Error("Tab Tidy dashboard is missing its root element.");
+}
+createRoot(root).render(<App />);

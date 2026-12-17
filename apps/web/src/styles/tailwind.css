@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* デザインから拾った色。bg-brand や text-muted のようにクラス名で使う */
+@theme {
+  --color-brand: #2c6a4d;
+  --color-brand-dark: #214f3a;
+  --color-brand-soft: #e5f1e9;
+  --color-brand-line: #c6ddcf;
+  --color-ink: #17231c;
+  --color-muted: #5a6a61;
+  --color-line: #dde5df;
+  --color-sidebar: #fbfcfb;
+  --color-canvas: #f3f6f4;
+  /* 重複・閉じる操作。緑となじむよう彩度を落とした赤 */
+  --color-danger: #a34a3c;
+  --color-danger-soft: #f7ebe7;
+  --color-danger-line: #ead3cc;
+  /* 見ていないタブ。緑となじむよう彩度を落とした黄 */
+  --color-warning: #86651b;
+  --color-warning-soft: #f5efdc;
+  --color-doc: #4a6ea9;
+  --color-doc-soft: #ecf2fd;
+  --color-web: #77589c;
+  --color-web-soft: #f1edf8;
+}
