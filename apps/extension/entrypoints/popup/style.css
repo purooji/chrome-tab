@@ -153,6 +153,15 @@ h1 {
   font-size: 15px;
 }
 
+.preset:not(:disabled) {
+  cursor: pointer;
+}
+
+.preset:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .open-tabs {
   color: var(--green);
   text-align: start;
