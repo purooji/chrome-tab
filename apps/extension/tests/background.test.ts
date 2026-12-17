@@ -5,8 +5,9 @@ import background from "../entrypoints/background";
 describe("プリセットの初期化", () => {
   beforeEach(() => {
     fakeBrowser.reset();
-    // fake-browser は tabs.onReplaced を実装していないため、登録だけ受け付ける
+    // fake-browser は tabs.onReplaced・runtime.onMessageExternal を実装していないため、登録だけ受け付ける
     vi.spyOn(fakeBrowser.tabs.onReplaced, "addListener").mockImplementation(() => {});
+    vi.spyOn(fakeBrowser.runtime.onMessageExternal, "addListener").mockImplementation(() => {});
     background.main();
   });
 

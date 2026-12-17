@@ -1,4 +1,4 @@
-import { normalizeUrl, toGroupKey } from "@tab-tidy/shared";
+import { normalizeUrl, type PresetSuggestion, toGroupKey } from "@tab-tidy/shared";
 import type { TabEvent } from "./usage-log/db";
 
 // 利用ログから「よく一緒に開くタブの組み合わせ」を見つけて、プリセットの候補にする（#43）。
@@ -47,19 +47,8 @@ export const DEFAULT_SUGGEST_OPTIONS: SuggestPresetsOptions = {
   limit: 10,
 };
 
-export type PresetSuggestion = {
-  /** groupKey を並べた安定したID（却下した候補の保存などに使う） */
-  id: string;
-  /** 初期の名前（ドメインを「 + 」でつなげたもの） */
-  name: string;
-  groupKeys: string[];
-  /** 各 groupKey の代表URL（その組み合わせが開かれたセッションで一番よく開かれたURL） */
-  urls: string[];
-  /** 一緒に開かれたセッションの数 */
-  support: number;
-  /** 最後に一緒に開かれた時刻 */
-  lastSeenAt: number;
-};
+// 型は Webアプリとのメッセージでも使うため @tab-tidy/shared で定義している
+export type { PresetSuggestion };
 
 type UrlStat = { count: number; lastOpenedAt: number };
 

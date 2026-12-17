@@ -2,12 +2,14 @@ import {
   createPreset,
   deletePreset,
   listPresets,
+  type PresetSuggestion,
   presetInputSchema,
   updatePreset,
 } from "@tab-tidy/shared";
 import { Check, Loader2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PresetCard } from "../components/presets/PresetCard";
+import { PresetSuggestions } from "../components/presets/PresetSuggestions";
 import type { PresetDraft } from "../components/presets/types";
 import { supabase } from "../lib/supabase";
 
@@ -17,6 +19,9 @@ function toMessage(error: unknown, fallback: string): string {
 
 export function PresetsPage() {
   const [drafts, setDrafts] = useState<PresetDraft[] | null>(null);
+  // サーバーに保存されている内容（プリセットID → URL）。おすすめの除外に使う。
+  // 編集中の下書きと比べると、URLを1文字打つたびに拡張機能が利用ログ全体から計算し直してしまうため分けて持つ
+  const [savedUrls, setSavedUrls] = useState<Record<string, string[]>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -30,6 +35,7 @@ export function PresetsPage() {
         setDrafts(
           rows.map((row) => ({ localId: row.id, id: row.id, name: row.name, urls: row.urls })),
         );
+        setSavedUrls(Object.fromEntries(rows.map((row) => [row.id, row.urls])));
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -39,6 +45,10 @@ export function PresetsPage() {
       cancelled = true;
     };
   }, []);
+
+  const markSaved = (id: string, urls: string[]) => {
+    setSavedUrls((prev) => ({ ...prev, [id]: urls }));
+  };
 
   const updateDraft = (localId: string, patch: Partial<PresetDraft>) => {
     setDrafts((prev) => prev?.map((d) => (d.localId === localId ? { ...d, ...patch } : d)) ?? prev);
@@ -62,6 +72,12 @@ export function PresetsPage() {
         }));
         return;
       }
+      const deletedId = draft.id;
+      setSavedUrls((prev) => {
+        const next = { ...prev };
+        delete next[deletedId];
+        return next;
+      });
     }
     setDrafts((prev) => prev?.filter((d) => d.localId !== draft.localId) ?? prev);
     setFieldErrors((prev) => {
@@ -69,6 +85,15 @@ export function PresetsPage() {
       delete next[draft.localId];
       return next;
     });
+  };
+
+  const handleAddSuggestion = async ({ name, urls }: PresetSuggestion) => {
+    const created = await createPreset(supabase, { name, urls });
+    markSaved(created.id, created.urls);
+    setDrafts((prev) => [
+      ...(prev ?? []),
+      { localId: created.id, id: created.id, name: created.name, urls: created.urls },
+    ]);
   };
 
   const handleSaveAll = async () => {
@@ -85,10 +110,12 @@ export function PresetsPage() {
       }
       try {
         if (draft.id) {
-          await updatePreset(supabase, draft.id, parsed.data);
+          const updated = await updatePreset(supabase, draft.id, parsed.data);
+          markSaved(updated.id, updated.urls);
         } else {
           const created = await createPreset(supabase, parsed.data);
           updateDraft(draft.localId, { id: created.id });
+          markSaved(created.id, created.urls);
         }
       } catch (error) {
         nextErrors[draft.localId] = toMessage(error, "保存に失敗しました");
@@ -114,8 +141,13 @@ export function PresetsPage() {
     return <p className="text-sm text-muted">読み込み中...</p>;
   }
 
+  // 保存済みのプリセットと重なる候補は出さない。比べるのはサーバーに保存されている内容で、編集中の下書きではない
+  const savedPresetUrls = Object.values(savedUrls);
+
   return (
     <div className="flex flex-col gap-5">
+      <PresetSuggestions savedPresetUrls={savedPresetUrls} onAdd={handleAddSuggestion} />
+
       {drafts.map((draft) => (
         <PresetCard
           key={draft.localId}

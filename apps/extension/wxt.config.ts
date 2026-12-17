@@ -1,4 +1,5 @@
 import { defineConfig } from "wxt";
+import { webAppOrigins } from "./utils/web-app-origins";
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
@@ -7,7 +8,7 @@ export default defineConfig({
   vite: () => ({
     envDir: "../..",
   }),
-  manifest: {
+  manifest: ({ mode }) => ({
     name: "Tab Tidy",
     description: "Tame tab overload: presets, duplicate detection, and tidy grouping.",
     // 開発用の固定公開鍵。読み込み元フォルダのパスに関わらず、全開発者で同じ拡張機能ID
@@ -23,5 +24,15 @@ export default defineConfig({
       "sidePanel",
       "identity",
     ],
-  },
+    // Webアプリの設定ページが、利用ログから計算したおすすめプリセットを受け取るため。
+    // 開発用の origin は開発ビルド（wxt / wxt --mode development）にだけ入れる（web-app-origins.ts）。
+    // 宣言しないと他の拡張機能から自由にメッセージを送れるため、常に宣言して ids は空にする
+    externally_connectable: externallyConnectable(webAppOrigins(mode === "development")),
+  }),
 });
+
+function externallyConnectable(origins: readonly string[]) {
+  return origins.length > 0
+    ? { ids: [], matches: origins.map((origin) => `${origin}/*`) }
+    : { ids: [] };
+}
