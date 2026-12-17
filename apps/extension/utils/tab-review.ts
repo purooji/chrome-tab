@@ -14,7 +14,12 @@ export type ReviewCandidate = {
 };
 
 /** 確認ダイアログに出している候補。種類と候補は必ず一緒に持つ（別々だと照合の仕方を取り違える） */
-export type TabReview = { kind: ReviewKind; candidates: ReviewCandidate[] };
+export type TabReview = {
+  kind: ReviewKind;
+  candidates: ReviewCandidate[];
+  /** 未使用とみなす日数（一般設定）。閉じる直前に集め直すときも同じ日数を使う */
+  unusedDays?: number;
+};
 
 /** メッセージに使う、種類ごとの呼び名 */
 export const REVIEW_NOUNS: Record<ReviewKind, string> = {
@@ -32,10 +37,11 @@ export async function findReviewCandidates(
   api: TabReviewApi,
   kind: ReviewKind,
   now: number,
+  unusedDays?: number,
 ): Promise<ReviewCandidate[]> {
   const tabs = await api.tabs.query({ currentWindow: true });
   if (kind === "unused") {
-    return findUnusedTabs(tabs, now);
+    return findUnusedTabs(tabs, now, unusedDays);
   }
   return findDuplicateTabs(tabs).flatMap(({ tabs: group }) =>
     group.filter((tab) => !tab.keep).map(({ id, url, title }) => ({ id, url, title })),
@@ -63,13 +69,13 @@ export async function closeReviewedTabs(
     return { status: "closed", count: 0 };
   }
 
-  const latest = await findReviewCandidates(api, review.kind, now);
+  const latest = await findReviewCandidates(api, review.kind, now, review.unusedDays);
   const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
   const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
   if (stillEligible.length !== selected.length) {
     return {
       status: "changed",
-      review: { kind: review.kind, candidates: latest },
+      review: { ...review, candidates: latest },
       selectedIds: new Set(stillEligible.map(({ id }) => id)),
     };
   }
