@@ -1,6 +1,12 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createPreset, deletePreset, listPresets, updatePreset } from "./presets-api";
+import {
+  createPreset,
+  deletePreset,
+  listPresets,
+  reorderPresets,
+  updatePreset,
+} from "./presets-api";
 
 // ローカルSupabaseの固定デモ値（全環境共通、.env.exampleと同じ）
 const URL = "http://127.0.0.1:54321";
@@ -111,5 +117,103 @@ describe("presetsのCRUD関数", () => {
       updatePreset(client, missingId, { name: "存在しない", urls: ["https://example.com"] }),
     ).rejects.toThrow();
     await expect(deletePreset(client, missingId)).rejects.toThrow();
+  });
+});
+
+describe("presetsの並び順（sort_order）", () => {
+  let userId: string;
+  let client: SupabaseClient;
+
+  beforeAll(async () => {
+    const user = await createTestUser(`presets-order-test-${Date.now()}@example.com`);
+    client = user.client;
+    userId = user.userId;
+  });
+
+  afterAll(async () => {
+    if (userId) await admin.auth.admin.deleteUser(userId);
+  });
+
+  // 並び順を確かめるため、各テストはプリセットを消して空の状態から始める
+  async function clearPresets() {
+    await admin.from("presets").delete().eq("user_id", userId);
+  }
+
+  async function createNamed(...names: string[]) {
+    const created = [];
+    for (const name of names) {
+      created.push(await createPreset(client, { name, urls: ["https://example.com"] }));
+    }
+    return created;
+  }
+
+  const names = async () => (await listPresets(client)).map((p) => p.name);
+
+  it("作ったプリセットは末尾に並ぶ（そのユーザーの最大値 + 1）", async () => {
+    await clearPresets();
+    const [a, b, c] = await createNamed("A", "B", "C");
+
+    expect([a?.sort_order, b?.sort_order, c?.sort_order]).toEqual([0, 1, 2]);
+    expect(await names()).toEqual(["A", "B", "C"]);
+  });
+
+  it("reorderPresets で並べた順に一覧が返る", async () => {
+    await clearPresets();
+    const [a, b, c] = await createNamed("A", "B", "C");
+
+    await reorderPresets(client, [c?.id ?? "", a?.id ?? "", b?.id ?? ""]);
+
+    const listed = await listPresets(client);
+    expect(listed.map((p) => p.name)).toEqual(["C", "A", "B"]);
+    expect(listed.map((p) => p.sort_order)).toEqual([0, 1, 2]);
+  });
+
+  it("削除して隙間ができても順番は保たれ、新しいプリセットは末尾に並ぶ", async () => {
+    await clearPresets();
+    const [, b] = await createNamed("A", "B", "C");
+    await deletePreset(client, b?.id ?? "");
+
+    const [d] = await createNamed("D");
+
+    expect(d?.sort_order).toBe(3);
+    expect(await names()).toEqual(["A", "C", "D"]);
+  });
+
+  it("sort_order が同じなら作成の古い順に並ぶ", async () => {
+    await clearPresets();
+    const created = await createNamed("A", "B", "C");
+    // 別の端末で同時に作った場合などを想定して、全部同じ値にする
+    await admin
+      .from("presets")
+      .update({ sort_order: 0 })
+      .in(
+        "id",
+        created.map((p) => p.id),
+      );
+
+    expect(await names()).toEqual(["A", "B", "C"]);
+  });
+
+  it("同じIDが2回含まれる並び・不正なIDは、送る前に拒否する", async () => {
+    await clearPresets();
+    const [a, b] = await createNamed("A", "B");
+
+    await expect(reorderPresets(client, [a?.id ?? "", b?.id ?? "", a?.id ?? ""])).rejects.toThrow(
+      "2回",
+    );
+    await expect(reorderPresets(client, ["not-a-uuid"])).rejects.toThrow();
+    expect(await names()).toEqual(["A", "B"]);
+  });
+
+  it("DBの関数も、同じIDが2回含まれる並びを拒否し、何も変えない", async () => {
+    await clearPresets();
+    const [a, b] = await createNamed("A", "B");
+
+    const { error } = await client.rpc("reorder_presets", {
+      ordered_ids: [b?.id, a?.id, b?.id],
+    });
+
+    expect(error?.message).toContain("duplicates");
+    expect(await names()).toEqual(["A", "B"]);
   });
 });

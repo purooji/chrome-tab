@@ -24,6 +24,13 @@ export const presetInputSchema = z.object({
 
 export type PresetInput = z.infer<typeof presetInputSchema>;
 
+/** 並べ替え後のプリセットIDの並び。重複は許さない */
+export const presetOrderSchema = z
+  .array(z.string().uuid("プリセットのIDが不正です"))
+  .refine((ids) => new Set(ids).size === ids.length, {
+    message: "同じプリセットが2回含まれています",
+  });
+
 // Supabaseの presets テーブルの行。
 // urls は保存済みデータに不正なURLが混ざっていてもプリセットごと捨てないよう、
 // 文字列であることだけを検証し、開く直前に isAllowedTabUrl で選別する。
@@ -32,6 +39,8 @@ export const presetRowSchema = z.object({
   user_id: z.string(),
   name: z.string(),
   urls: z.array(z.string()),
+  /** ユーザーが決めた表示順。小さい順に並べ、同じ値なら created_at の古い順（#56） */
+  sort_order: z.number().int(),
   created_at: z.string(),
   updated_at: z.string(),
 });

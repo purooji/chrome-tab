@@ -113,6 +113,32 @@ describe("presetsテーブルのRLS分離", () => {
     expect(stillThere?.id).toBe(presetBId);
   });
 
+  it("他人のpresetは並べ替えられない（reorder_presetsで指定しても変わらない）", async () => {
+    const { data: before } = await admin
+      .from("presets")
+      .select("sort_order")
+      .eq("id", presetBId)
+      .single();
+
+    const { error } = await userA.client.rpc("reorder_presets", {
+      ordered_ids: [presetAId, presetBId],
+    });
+    expect(error).toBeNull();
+
+    const { data: after } = await admin
+      .from("presets")
+      .select("sort_order")
+      .eq("id", presetBId)
+      .single();
+    expect(after?.sort_order).toBe(before?.sort_order);
+  });
+
+  it("ログインしていないと reorder_presets を呼べない", async () => {
+    const anon = createClient(URL, ANON_KEY);
+    const { error } = await anon.rpc("reorder_presets", { ordered_ids: [presetAId] });
+    expect(error).not.toBeNull();
+  });
+
   it("他人のuser_idを指定したinsertは拒否される", async () => {
     const { data, error } = await userA.client
       .from("presets")

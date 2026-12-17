@@ -22,10 +22,29 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 | `user_id`    | `uuid`        | FK → `auth.users.id`, NOT NULL  |                            |
 | `name`       | `text`        | NOT NULL                        | 例：「授業用」             |
 | `urls`       | `jsonb`       | NOT NULL, default `'[]'`        | 文字列配列。順序を保持する |
+| `sort_order` | `integer`     | NOT NULL                        | 表示順。下記「表示順」参照 |
 | `created_at` | `timestamptz` | NOT NULL, default `now()`       |                            |
 | `updated_at` | `timestamptz` | NOT NULL, default `now()`       | 更新時にトリガーで更新     |
 
+インデックス：`(user_id, sort_order, created_at)`（一覧の取得用。`user_id`だけの検索にも使える）
+
 `urls`を`jsonb`配列にする理由：MVPでは「URLのリストを順番通りに開く」以外の要件が無いため、別テーブルに正規化するより単純な配列で十分。将来的に「URLごとのメモ」等が必要になったら正規化を検討する。
+
+### 表示順（`sort_order`、#56）
+
+ユーザーがWebの並び順画面で決めた順番。Webの一覧（`listPresets`）と拡張機能のポップアップ（`fetchPresets`）は同じ順で表示する。
+
+- **並べ方**：`sort_order`の小さい順、同じ値なら`created_at`の古い順（同じ値になっても表示順が揺れないように）
+- **作成時**：`sort_order`を指定しなければ、トリガー（`set_preset_sort_order`）がそのユーザーの最大値 + 1 を入れ、末尾に並ぶ
+- **並べ替え**：Postgres関数`reorder_presets(ordered_ids uuid[])`を`rpc`で呼ぶ（`packages/shared`の`reorderPresets`）。渡したIDの順に`0, 1, 2, ...`を振る
+  - 1回のリクエスト（1トランザクション）でまとめて更新するので、途中で失敗して順番が壊れることはない
+  - `security invoker`なのでRLSが効き、本人以外のIDが含まれていても更新されない。同じIDが2回含まれていればエラー
+  - 実行できるのはログイン中のユーザー（`authenticated`）だけ
+- **番号の隙間**：削除などで隙間ができても詰め直さない（大小関係だけに意味がある）
+- **同時に並べ替えた場合**：後から保存したほうが勝つ
+- **upsertにしなかった理由**：複数行のupsertでは`name`・`urls`も一緒に送る必要があり、別の画面で同時に編集した内容を上書きしたり、削除済みの行を作り直したりする危険があるため
+- 既存の行には、マイグレーションでユーザーごと・`created_at`の古い順に`0, 1, 2, ...`を振った
+- 並べ替えでも`updated_at`は更新される（更新トリガーは列を区別しない）
 
 ## RLS（Row Level Security）
 
@@ -40,7 +59,7 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 
 ## `packages/shared`の型との対応
 
-既存の`Preset`（Phase1で定義予定だったzodスキーマ、`{ id, name, urls[] }`）に`user_id`・`created_at`・`updated_at`を足した形がDBの行になる。拡張機能側で扱う型と、DBの行の型を分ける（DB行→アプリ用`Preset`への変換関数を用意する）。
+既存の`Preset`（Phase1で定義予定だったzodスキーマ、`{ id, name, urls[] }`）に`user_id`・`sort_order`・`created_at`・`updated_at`を足した形がDBの行になる（`presetRowSchema`）。拡張機能側で扱う型と、DBの行の型を分ける（DB行→アプリ用`Preset`への変換関数を用意する）。
 
 ## 決定事項
 
