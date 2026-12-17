@@ -95,16 +95,31 @@ describe("clusterSimilarTabs", () => {
 
 describe("planSimilarTabSort", () => {
   it("すでに並んでいれば何もしない", () => {
-    const plan = planSimilarTabSort(withIndex(strip([1, GH], [2, GH2], [3, NOTION])));
-    expect(plan).toEqual({ ungrouped: null, groups: [], movedCount: 0 });
+    expect(planSimilarTabSort(withIndex(strip([1, GH], [2, GH2], [3, NOTION])))).toEqual({
+      moves: [],
+    });
   });
 
-  it("ピン留めタブは動かさない", () => {
+  it("離れている似たタブだけを、塊の最初のタブの直後に寄せる", () => {
+    const plan = planSimilarTabSort(withIndex(strip([1, GH], [2, NOTION], [3, DOCS], [4, GH2])));
+    expect(plan.moves).toEqual([{ tabId: 4, index: 1 }]);
+  });
+
+  it("ピン留めタブは動かさず、その分だけ位置をずらす", () => {
     const plan = planSimilarTabSort(
       withIndex(strip([1, NOTION, NONE, true], [2, GH], [3, NOTION], [4, GH2])),
     );
-    expect(plan.ungrouped).toEqual({ ids: [2, 4, 3], index: 1 });
-    expect(plan.movedCount).toBe(2);
+    expect(plan.moves).toEqual([{ tabId: 4, index: 2 }]);
+  });
+
+  it("似たタブが無ければ、グループをはさんで離れていても何もしない", () => {
+    const plan = planSimilarTabSort(withIndex(strip([1, GH], [2, DOCS, 10], [3, NOTION])));
+    expect(plan.moves).toEqual([]);
+  });
+
+  it("グループの内と外にある同じサイトのタブは、別の塊として扱う", () => {
+    const plan = planSimilarTabSort(withIndex(strip([1, GH], [2, GH2, 10], [3, NOTION])));
+    expect(plan.moves).toEqual([]);
   });
 });
 
@@ -127,8 +142,35 @@ describe("sortSimilarTabs", () => {
     const fake = fakeApi(strip([1, GH], [2, NOTION], [3, GH2], [4, DOCS], [5, NOTION]));
     const result = await sortSimilarTabs(fake.api, 1, noWait);
     expect(fake.order()).toEqual([1, 3, 2, 5, 4]);
-    // 位置が変わったのは 3・2・5・4 の4枚
-    expect(result.movedCount).toBe(4);
+    // 動かしたのは、離れていた 3（GitHub）と 5（Notion）の2枚だけ
+    expect(result.movedCount).toBe(2);
+  });
+
+  it("グループの位置は変えず、グループをはさんで離れた似たタブだけを寄せる", async () => {
+    const fake = fakeApi(
+      strip(
+        [1, GH],
+        [2, NOTION],
+        [3, DOCS, 10],
+        [4, DOCS, 10],
+        [5, "https://example.com"],
+        [6, GH2],
+      ),
+    );
+    const before = fake.groups();
+
+    await sortSimilarTabs(fake.api, 1, noWait);
+
+    // GitHub の2枚目だけが1枚目の隣に来て、Notion・グループ・example.com の並びは変わらない
+    expect(fake.order()).toEqual([1, 6, 2, 3, 4, 5]);
+    expect(fake.groups()).toEqual(before);
+    expect(fake.mock.tabs.move).toHaveBeenCalledTimes(1);
+  });
+
+  it("似たタブが無ければ、グループをはさんで離れていても動かさない", async () => {
+    const fake = fakeApi(strip([1, GH], [2, DOCS, 10], [3, NOTION]));
+    expect(await sortSimilarTabs(fake.api, 1, noWait)).toEqual({ movedCount: 0 });
+    expect(fake.mock.tabs.move).not.toHaveBeenCalled();
   });
 
   it("並んでいればタブを動かさない", async () => {
@@ -183,6 +225,60 @@ describe("sortSimilarTabs", () => {
     await sortSimilarTabs(fake.api, 1, wait);
     expect(fake.order()).toEqual([1, 3, 2]);
     expect(wait).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ランダムな並びでの性質", () => {
+  it("似たタブが隣り合い、所属・グループの並び・ピン留めは変わらず、タブは左へだけ動く", async () => {
+    let seed = 1;
+    const random = (n: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return Math.floor((seed / 2_147_483_648) * n);
+    };
+    const sites = [
+      "https://a.example/x",
+      "https://b.example/y",
+      "https://c.example/z",
+      "chrome://newtab/",
+    ];
+    const site = () => sites[random(sites.length)] as string;
+    const groupOrder = (tabs: SortableTab[]) => [
+      ...new Set(tabs.filter((tab) => tab.groupId !== NONE).map((tab) => tab.groupId)),
+    ];
+
+    for (let round = 0; round < 200; round++) {
+      // ピン留めのあとに、グループ外のタブとタブグループ（同じグループは連続）を混ぜて並べる
+      const rows: [number, string, number?, boolean?][] = [];
+      let id = 1;
+      for (let i = random(3); i > 0; i--) rows.push([id++, site(), NONE, true]);
+      for (let block = 2 + random(4); block > 0; block--) {
+        const groupId = random(2) === 0 ? NONE : 100 + block;
+        for (let i = 1 + random(4); i > 0; i--) rows.push([id++, site(), groupId]);
+      }
+      const before = withIndex(strip(...rows));
+      const fake = fakeApi(strip(...rows));
+      const groupsBefore = fake.groups();
+
+      // 動かす直前の位置と移動先を記録しつつ、模擬APIで動かす
+      const moves: { from: number; to: number }[] = [];
+      const move = fake.mock.tabs.move.getMockImplementation();
+      fake.mock.tabs.move.mockImplementation((async (tabId: number, options: { index: number }) => {
+        moves.push({ from: fake.order().indexOf(tabId), to: options.index });
+        return move?.(tabId, options);
+      }) as never);
+
+      await sortSimilarTabs(fake.api, 1, noWait);
+
+      const byId = new Map(before.map((tab) => [tab.id, tab]));
+      const after = withIndex(fake.order().map((tabId) => byId.get(tabId) as FakeTab));
+      expect(fake.groups()).toEqual(groupsBefore);
+      expect(after.filter((tab) => tab.pinned).map((tab) => tab.id)).toEqual(
+        before.filter((tab) => tab.pinned).map((tab) => tab.id),
+      );
+      expect(groupOrder(after)).toEqual(groupOrder(before));
+      expect(needsSimilarTabSort(after)).toBe(false);
+      for (const { from, to } of moves) expect(to).toBeLessThan(from);
+    }
   });
 });
 

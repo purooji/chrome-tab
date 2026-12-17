@@ -3,10 +3,11 @@ import type { browser } from "wxt/browser";
 
 // 似たタブ（同じ groupKey = ホスト名＋パスの先頭1階層）を隣り合わせに並べ替える（#7）。
 //
+// - 動かすのは「離れている似たタブ」だけ。塊の最初のタブの直後に、残りのタブを寄せる。
+//   それ以外のタブ・タブグループの位置は変えない（似たタブが無ければ何も動かさない）
+// - 似たタブの塊はタブグループごとに分けて考える（グループ外のタブはグループ外の塊、
+//   グループ内のタブは同じグループ内の塊）。寄せた先の左隣は同じ塊のタブなので、所属は変わらない
 // - ピン留めタブは動かさない（ピン留めより左には移動できないため）
-// - タブグループの所属は変えない。グループの中は中だけで並べ替え、グループに入っていないタブは
-//   最初にグループ外のタブがあった位置にまとめて並べる
-// - 似たタブの塊は、最初に出てきた順に並べ、塊の中では元の順番を保つ
 
 /** chrome.tabGroups.TAB_GROUP_ID_NONE */
 export const TAB_GROUP_ID_NONE = -1;
@@ -44,66 +45,61 @@ export function clusterSimilarTabs<T extends SortableTab>(tabs: readonly T[]): T
   return [...clusters.values()].flat();
 }
 
-export type SimilarTabSortPlan = {
-  /** グループに入っていないタブの並べ替え後の順番（変更が無ければ null） */
-  ungrouped: { ids: number[]; index: number } | null;
-  /** タブグループごとの並べ替え後の順番（変更があるグループだけ） */
-  groups: { groupId: number; ids: number[] }[];
-  /** 位置が変わるタブの数 */
-  movedCount: number;
-};
+export type SimilarTabMove = { tabId: number; index: number };
+
+/**
+ * 並べ替えの計画。左から順に、各タブを最終位置（ウィンドウ内の index）へ1枚ずつ動かす手順。
+ * 動かすタブは常に今の位置より左へ動くので、確定済みの左側は崩れない。
+ */
+export type SimilarTabSortPlan = { moves: SimilarTabMove[] };
 
 /** ウィンドウのタブから並べ替えの計画を立てる（ブラウザAPIは呼ばない） */
 export function planSimilarTabSort(tabs: readonly SortableTab[]): SimilarTabSortPlan {
-  const sorted = tabs
-    .filter((tab): tab is IdentifiedTab => tab.id !== undefined && !tab.pinned)
-    .sort((a, b) => a.index - b.index);
+  const ordered = [...tabs].sort((a, b) => a.index - b.index);
+  const unpinned = ordered.filter((tab) => !tab.pinned);
+  // IDの無いタブがあると位置を計算できないので、何もしない
+  if (!unpinned.every((tab): tab is IdentifiedTab => tab.id !== undefined)) {
+    return { moves: [] };
+  }
+  const offset = ordered.length - unpinned.length;
 
-  let movedCount = 0;
-  const countMoved = (before: readonly IdentifiedTab[], after: readonly IdentifiedTab[]) => {
-    movedCount += after.filter((tab, i) => tab.id !== before[i]?.id).length;
-  };
-
-  const ungroupedTabs = sorted.filter((tab) => tab.groupId === TAB_GROUP_ID_NONE);
-  const clusteredUngrouped = clusterSimilarTabs(ungroupedTabs);
-  // グループ外のタブがグループをはさんで散らばっていれば、まとめるだけでも位置が変わる
-  const firstUngrouped = ungroupedTabs[0];
-  const scattered = ungroupedTabs.some(
-    (tab, i) => firstUngrouped !== undefined && tab.index !== firstUngrouped.index + i,
-  );
-  let ungrouped: SimilarTabSortPlan["ungrouped"] = null;
-  if (firstUngrouped && (scattered || !sameOrder(ungroupedTabs, clusteredUngrouped))) {
-    ungrouped = { ids: clusteredUngrouped.map((tab) => tab.id), index: firstUngrouped.index };
-    // 並べ替え後に位置（index）が変わるタブを数える
-    movedCount += clusteredUngrouped.filter(
-      (tab, i) => tab.index !== firstUngrouped.index + i,
-    ).length;
+  // 塊はタブグループごとに分ける（グループをまたいで寄せると所属が変わるため）
+  const clusterKey = (tab: IdentifiedTab) => `${tab.groupId} ${similarTabKey(tab)}`;
+  const clusters = new Map<string, IdentifiedTab[]>();
+  for (const tab of unpinned) {
+    clusters.set(clusterKey(tab), [...(clusters.get(clusterKey(tab)) ?? []), tab]);
   }
 
-  const groups: SimilarTabSortPlan["groups"] = [];
-  for (const groupId of new Set(sorted.map((tab) => tab.groupId))) {
-    if (groupId === TAB_GROUP_ID_NONE) {
+  // 塊の最初のタブが出てきたところで、塊の残りをその直後に並べる
+  const target: number[] = [];
+  const placed = new Set<number>();
+  for (const tab of unpinned) {
+    if (placed.has(tab.id)) {
       continue;
     }
-    const groupTabs = sorted.filter((tab) => tab.groupId === groupId);
-    const clustered = clusterSimilarTabs(groupTabs);
-    if (!sameOrder(groupTabs, clustered)) {
-      groups.push({ groupId, ids: clustered.map((tab) => tab.id) });
-      countMoved(groupTabs, clustered);
+    for (const member of clusters.get(clusterKey(tab)) ?? []) {
+      target.push(member.id);
+      placed.add(member.id);
     }
   }
 
-  return { ungrouped, groups, movedCount };
+  // 今の並びを手元で動かしながら、位置が違うタブだけを動かす手順にする
+  const current = unpinned.map((tab) => tab.id);
+  const moves: SimilarTabMove[] = [];
+  target.forEach((tabId, i) => {
+    if (current[i] === tabId) {
+      return;
+    }
+    current.splice(current.indexOf(tabId), 1);
+    current.splice(i, 0, tabId);
+    moves.push({ tabId, index: offset + i });
+  });
+  return { moves };
 }
 
 /** 並べ替えが必要か（ポップアップの「整理する」を押せるかの判定に使う） */
 export function needsSimilarTabSort(tabs: readonly SortableTab[]): boolean {
-  const plan = planSimilarTabSort(tabs);
-  return plan.ungrouped !== null || plan.groups.length > 0;
-}
-
-function sameOrder(a: readonly IdentifiedTab[], b: readonly IdentifiedTab[]): boolean {
-  return a.length === b.length && a.every((tab, i) => tab.id === b[i]?.id);
+  return planSimilarTabSort(tabs).moves.length > 0;
 }
 
 // ---- 実行 ----
@@ -144,33 +140,19 @@ export async function sortSimilarTabs(
 ): Promise<SortSimilarTabsResult> {
   const retry = <T>(action: () => Promise<T>) => retryWhileDragging(action, wait);
   const before = await api.tabs.query({ windowId });
-  const plan = planSimilarTabSort(before);
-  if (plan.ungrouped === null && plan.groups.length === 0) {
+  const { moves } = planSimilarTabSort(before);
+  if (moves.length === 0) {
     return { movedCount: 0 };
   }
 
-  // 1. グループ外のタブを、最初にグループ外のタブがあった位置にまとめて並べる。
-  //    グループの境目に置くだけなので、グループには入らない（入った場合は 3. で戻す）
-  const { ungrouped } = plan;
-  if (ungrouped) {
-    await retry(() => api.tabs.move(ungrouped.ids, { windowId, index: ungrouped.index }));
+  for (const { tabId, index } of moves) {
+    await retry(() => api.tabs.move(tabId, { windowId, index }));
   }
 
-  // 2. グループの中だけで並べ替える。1. で位置がずれるので、最新の位置を取り直す
-  for (const { groupId, ids } of plan.groups) {
-    const current = await api.tabs.query({ windowId });
-    const start = Math.min(
-      ...current.filter((tab) => tab.groupId === groupId).map((tab) => tab.index),
-    );
-    if (Number.isFinite(start)) {
-      await retry(() => api.tabs.move(ids, { windowId, index: start }));
-    }
-  }
-
-  // 3. 念のため、所属が変わったタブを元のグループ（またはグループ外）に戻す
+  // 念のため、所属が変わったタブを元のグループ（またはグループ外）に戻す
   await restoreGroupMembership(api, windowId, before, retry);
 
-  return { movedCount: plan.movedCount };
+  return { movedCount: moves.length };
 }
 
 async function restoreGroupMembership(
