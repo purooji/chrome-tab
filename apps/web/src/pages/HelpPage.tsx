@@ -12,7 +12,7 @@ type Step = {
 const steps: Step[] = [
   {
     title: "ポップアップを開く",
-    description: "ツールバーの tabloom アイコンを押すと、整理ボタンとプリセットが出てきます。",
+    description: "ツールバーの Protab アイコンを押すと、整理ボタンとプリセットが出てきます。",
     icon: LayoutGrid,
   },
   {

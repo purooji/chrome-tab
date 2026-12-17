@@ -6,7 +6,7 @@ import "./style.css";
 const container = document.getElementById("root");
 
 if (!container) {
-  throw new Error("Tab Tidy popup is missing its root element.");
+  throw new Error("Protab popup is missing its root element.");
 }
 
 createRoot(container).render(
