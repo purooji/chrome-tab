@@ -1,29 +1,26 @@
-/** 見た目の色分け。brand=緑、danger=赤、warning=茶 */
-export type Tone = "brand" | "danger" | "warning";
-
-export type SiteKind = "doc" | "class" | "web" | "more";
-
-/** モック用の仮の形。機能をつなぐとき（#6, #7）に見直す */
-export type PreviewItem = {
+/** ブラウザで開いているタブ1つ分 */
+export type OpenTab = {
   id: string;
-  kind: SiteKind;
-  title: string;
-  domain?: string;
-};
-
-export type TabItem = {
-  id: string;
-  kind: SiteKind;
   title: string;
   url: string;
-  lastAccess: string;
-  openDays: number;
-  duplicated?: boolean;
-  unusedDays?: number;
-  selected?: boolean;
+  /** 最後にそのタブを見た時刻（ミリ秒） */
+  lastViewedAt: number;
 };
 
-export type TabGroup = {
-  domain: string;
-  tabs: TabItem[];
+/** 同じページが2つ以上開いているときの、そのページのまとまり */
+export type DuplicateGroup = {
+  key: string;
+  title: string;
+  /** 最近見た順。先頭は残す候補 */
+  tabs: OpenTab[];
 };
+
+/** サイト（ドメイン）ごとのまとまり */
+export type SiteGroup = {
+  host: string;
+  /** 最近見た順 */
+  tabs: OpenTab[];
+};
+
+/** 一覧の行の状態。閉じる＝チェックあり、残す＝チェックなし、守る＝チェックできない */
+export type RowStatus = "close" | "keep" | "protected";

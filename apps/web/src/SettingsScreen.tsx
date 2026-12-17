@@ -9,15 +9,25 @@ import { PresetsPage } from "./pages/PresetsPage";
 type Page = {
   title: string;
   Content: ComponentType;
+  /** 見出しに操作ボタンを置くページは、見出しも自分で出す */
+  hasOwnHeader?: boolean;
 };
 
 // まだ作っていないページは ComingSoon を表示する（ページごとのissueで作り替える）
+const OrganizeOpenPage = () => <OrganizePage view="open" />;
+const OrganizeDuplicatesPage = () => <OrganizePage view="duplicates" />;
+const OrganizeUnusedPage = () => <OrganizePage view="unused" />;
+
 const pages: Record<PageId, Page> = {
-  presets: { title: "プリセット", Content: PresetsPage },
+  presets: { title: "プリセット", Content: PresetsPage, hasOwnHeader: true },
   "presets/order": { title: "プリセットの並び順", Content: ComingSoon },
-  "organize/open": { title: "タブの整理", Content: OrganizePage },
-  "organize/duplicates": { title: "タブの整理", Content: ComingSoon },
-  "organize/unused": { title: "タブの整理", Content: ComingSoon },
+  "organize/open": { title: "タブの整理", Content: OrganizeOpenPage, hasOwnHeader: true },
+  "organize/duplicates": {
+    title: "タブの整理",
+    Content: OrganizeDuplicatesPage,
+    hasOwnHeader: true,
+  },
+  "organize/unused": { title: "タブの整理", Content: OrganizeUnusedPage, hasOwnHeader: true },
   settings: { title: "一般設定", Content: ComingSoon },
   help: { title: "使い方", Content: ComingSoon },
 };
@@ -30,7 +40,7 @@ type SettingsScreenProps = {
 /** ログイン後の画面。URLに合わせて表示するページを切り替える */
 export function SettingsScreen({ errorMessage, onLogout }: SettingsScreenProps) {
   const currentPage = useCurrentPage();
-  const { title, Content } = pages[currentPage];
+  const { title, Content, hasOwnHeader } = pages[currentPage];
 
   return (
     <SettingsLayout currentPage={currentPage} onLogout={onLogout}>
@@ -39,10 +49,16 @@ export function SettingsScreen({ errorMessage, onLogout }: SettingsScreenProps) 
           {errorMessage}
         </p>
       ) : null}
-      <PageHeader title={title} />
-      <div className="mt-5">
+      {hasOwnHeader ? (
         <Content />
-      </div>
+      ) : (
+        <>
+          <PageHeader title={title} />
+          <div className="mt-5">
+            <Content />
+          </div>
+        </>
+      )}
     </SettingsLayout>
   );
 }
