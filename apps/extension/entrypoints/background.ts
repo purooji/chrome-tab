@@ -9,6 +9,11 @@ import { registerUsageLog } from "../utils/usage-log";
 import { createUsageLogDb } from "../utils/usage-log/db";
 
 export default defineBackground(() => {
+  // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch((error) => {
+    console.error("ポップアップの起動設定に失敗しました。", error);
+  });
+
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
       console.error("Tab Tidy の保存領域を初期化できませんでした。", error);
@@ -57,15 +62,20 @@ export async function handleOpenPreset(message: unknown): Promise<OpenPresetResu
 
   try {
     const { windowId } = await openPresetInNewWindow(browser, parsed.data);
+
     // 応答（return）を先に返すため、フォーカス移動は待たずに別チェーンで実行する
     void Promise.resolve().then(() =>
       browser.windows.update(windowId, { focused: true }).catch((error: unknown) => {
         console.error("新しいウィンドウにフォーカスできませんでした。", error);
       }),
     );
+
     return { ok: true };
   } catch (error) {
     console.error("プリセットを開けませんでした。", error);
-    return { ok: false, error: "プリセットを開けませんでした。もう一度お試しください。" };
+    return {
+      ok: false,
+      error: "プリセットを開けませんでした。もう一度お試しください。",
+    };
   }
 }

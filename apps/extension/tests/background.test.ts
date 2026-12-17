@@ -1,14 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import background from "../entrypoints/background";
 
 describe("プリセットの初期化", () => {
   beforeEach(() => {
     fakeBrowser.reset();
-    // fake-browser は tabs.onReplaced・runtime.onMessageExternal を実装していないため、登録だけ受け付ける
+    // fake-browser ではサイドパネルの設定を保存できないため、呼び出しをモックする。
+    vi.spyOn(fakeBrowser.sidePanel, "setPanelBehavior").mockResolvedValue(undefined);
+    // fake-browser は tabs.onReplaced を実装していないため、登録だけ受け付ける
     vi.spyOn(fakeBrowser.tabs.onReplaced, "addListener").mockImplementation(() => {});
     vi.spyOn(fakeBrowser.runtime.onMessageExternal, "addListener").mockImplementation(() => {});
     background.main();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("初回インストールで空のプリセットを保存する", async () => {
