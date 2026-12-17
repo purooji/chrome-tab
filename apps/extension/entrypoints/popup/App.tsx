@@ -1,61 +1,139 @@
 import type { Session } from "@supabase/supabase-js";
 import type { PresetSummary } from "@tab-tidy/shared";
-import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  Clock,
+  Copy,
+  LogIn,
+  type LucideIcon,
+  Pencil,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { browser } from "wxt/browser";
+import { type Browser, browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
-import { partitionPresetUrls } from "../../utils/preset-urls";
+import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
+import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
 import { requestSignIn } from "../../utils/sign-in";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
+import { settingsPageUrl } from "../../utils/web-app-origins";
+import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
+import PopupToast, { type PopupToastState } from "./PopupToast";
+import PresetPager, { PageArrows } from "./PresetPager";
 
-const actions = [
-  { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles, sortsSimilar: true },
-  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, closesDuplicates: true },
-  { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
-];
+type Tab = Browser.tabs.Tab;
 
-async function loadDuplicateCandidates() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
+function duplicateCandidatesOf(tabs: readonly Tab[]) {
   return findDuplicateTabs(tabs).flatMap(({ tabs }) => tabs.filter((tab) => !tab.keep));
+}
+
+type DuplicateCandidate = ReturnType<typeof duplicateCandidatesOf>[number];
+
+/** 今のウィンドウのタブの様子。整理のボタンの表示に使う */
+type TabSummary = {
+  canSort: boolean;
+  duplicateCount: number;
+  tabCount: number;
+};
+
+async function currentWindowTabs(): Promise<Tab[]> {
+  const { id: windowId } = await browser.windows.getCurrent();
+  return windowId === undefined ? [] : browser.tabs.query({ windowId });
+}
+
+/** 「設定ページを開く」などで、Webの設定ページを新しいタブで開いてポップアップを閉じる */
+function openSettingsPage(hash: string): (() => void) | null {
+  const url = settingsPageUrl(hash);
+  if (!url) return null;
+  return () => {
+    void browser.tabs.create({ url }).then(() => window.close());
+  };
+}
+
+type ActionTileProps = {
+  icon: LucideIcon;
+  label: string;
+  detail: string;
+  /** やることがない（チェックのアイコン・点線の枠で出す） */
+  done: boolean;
+  /** 押している・処理中（緑で出す） */
+  active: boolean;
+  disabled: boolean;
+  onClick?: () => void;
+};
+
+function ActionTile({
+  icon: Icon,
+  label,
+  detail,
+  done,
+  active,
+  disabled,
+  onClick,
+}: ActionTileProps) {
+  const className = ["action", done ? "action-done" : "", active ? "action-active" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const ShownIcon = done ? CircleCheck : Icon;
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={disabled || done}
+      aria-pressed={onClick ? active : undefined}
+      onClick={onClick}
+    >
+      <span className="label">
+        <ShownIcon size={15} aria-hidden="true" />
+        {label}
+      </span>
+      <span className="detail">{detail}</span>
+    </button>
+  );
 }
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
-  const [duplicateCandidates, setDuplicateCandidates] = useState<
-    Awaited<ReturnType<typeof loadDuplicateCandidates>>
-  >([]);
+  const [duplicateCandidates, setDuplicateCandidates] = useState<DuplicateCandidate[]>([]);
   const [selectedDuplicateIds, setSelectedDuplicateIds] = useState<Set<number>>(new Set());
   const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
-  // 今のウィンドウに並べ替えが必要な似たタブがあるか。無ければ「整理する」を押せなくする
-  const [canSortTabs, setCanSortTabs] = useState(false);
+  const [toast, setToast] = useState<PopupToastState | null>(null);
+  // 読み込むまでは「やることがない」扱いにしない（チェックが一瞬出てしまうため）
+  const [summary, setSummary] = useState<TabSummary | null>(null);
 
-  const refreshCanSortTabs = useCallback(async () => {
+  const refreshSummary = useCallback(async () => {
     try {
-      const { id: windowId } = await browser.windows.getCurrent();
-      const tabs = windowId === undefined ? [] : await browser.tabs.query({ windowId });
-      setCanSortTabs(needsSimilarTabSort(tabs));
+      const tabs = await currentWindowTabs();
+      setSummary({
+        canSort: needsSimilarTabSort(tabs),
+        duplicateCount: duplicateCandidatesOf(tabs).length,
+        tabCount: tabs.length,
+      });
     } catch (error) {
       console.error(error);
-      setCanSortTabs(false);
+      setSummary(null);
     }
   }, []);
 
   useEffect(() => {
-    void refreshCanSortTabs();
-  }, [refreshCanSortTabs]);
+    void refreshSummary();
+  }, [refreshSummary]);
 
   useEffect(() => {
     if (!supabase) {
@@ -146,7 +224,7 @@ export default function App() {
   };
 
   async function sortTabs() {
-    if (checkingDuplicates || sortingTabs || !canSortTabs) return;
+    if (checkingDuplicates || sortingTabs || !summary?.canSort) return;
 
     setSortingTabs(true);
     setActionMessage("");
@@ -156,12 +234,13 @@ export default function App() {
         throw new Error("ウィンドウを取得できませんでした");
       }
       await sortSimilarTabs(browser, windowId);
+      setToast({ message: "似たタブを並べました" });
     } catch (error) {
       console.error(error);
       setActionMessage("タブを並べ替えられませんでした。もう一度お試しください。");
     } finally {
       setSortingTabs(false);
-      await refreshCanSortTabs();
+      await refreshSummary();
     }
   }
 
@@ -171,7 +250,7 @@ export default function App() {
     setCheckingDuplicates(true);
     setActionMessage("重複タブを確認中…");
     try {
-      const candidates = await loadDuplicateCandidates();
+      const candidates = duplicateCandidatesOf(await currentWindowTabs());
       setDuplicateCandidates(candidates);
       setSelectedDuplicateIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : "閉じられる重複タブはありません。");
@@ -179,6 +258,19 @@ export default function App() {
       setActionMessage("重複タブを確認できませんでした。");
     } finally {
       setCheckingDuplicates(false);
+      await refreshSummary();
+    }
+  }
+
+  async function undoClose(closed: ReturnType<typeof snapshotTabs>) {
+    try {
+      await reopenTabs(browser, closed);
+      setToast({ message: `${closed.length}件のタブを開き直しました` });
+    } catch (error) {
+      console.error(error);
+      setActionMessage("タブを開き直せませんでした。");
+    } finally {
+      await refreshSummary();
     }
   }
 
@@ -188,7 +280,8 @@ export default function App() {
 
     setCheckingDuplicates(true);
     try {
-      const latest = await loadDuplicateCandidates();
+      const tabs = await currentWindowTabs();
+      const latest = duplicateCandidatesOf(tabs);
       const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
       const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
       if (stillEligible.length !== selected.length) {
@@ -203,21 +296,51 @@ export default function App() {
       }
 
       const ids = stillEligible.map(({ id }) => id);
+      // 「元に戻す」で開き直せるよう、閉じる前の位置を覚えておく
+      const closed = snapshotTabs(
+        tabs.filter((tab) => tab.id !== undefined && ids.includes(tab.id)),
+      );
       await browser.tabs.remove(ids);
       setDuplicateCandidates([]);
-      setActionMessage(`${ids.length}件の重複タブを閉じました。`);
+      setActionMessage("");
+      setToast({
+        message: `${ids.length}件のタブを閉じました`,
+        undo: () => void undoClose(closed),
+      });
     } catch {
       setDuplicateCandidates([]);
       setActionMessage("重複タブの削除を完了できませんでした。候補を確認し直してください。");
     } finally {
       setCheckingDuplicates(false);
       // タブが減ると並べ替えの要否も変わる
-      await refreshCanSortTabs();
+      await refreshSummary();
     }
   }
 
+  const busy = checkingDuplicates || sortingTabs;
+  const duplicateCount = summary?.duplicateCount ?? 0;
+  const openPresetsPage = openSettingsPage("presets");
+  const openOrganizePage = openSettingsPage("organize/open");
+  const currentPage = clampPage(page, presets.length);
+
   return (
     <main className="popup">
+      <header className="popup-header">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            T
+          </span>
+          <span className="brand-name">tabloom</span>
+        </div>
+        {!loading && session ? (
+          <AccountMenu
+            email={session.user.email}
+            onOpenSettings={openSettingsPage("presets")}
+            onLogout={handleLogout}
+          />
+        ) : null}
+      </header>
+
       <label className="search-box">
         <Search size={17} aria-hidden="true" />
         <input
@@ -229,34 +352,45 @@ export default function App() {
       </label>
 
       <div className="actions">
-        {actions.map(({ label, detail, icon: Icon, closesDuplicates, sortsSimilar }) => (
-          <button
-            type="button"
-            className={sortsSimilar && !canSortTabs ? "action action-idle" : "action"}
-            key={label}
-            disabled={
-              !(closesDuplicates || sortsSimilar) ||
-              checkingDuplicates ||
-              sortingTabs ||
-              (sortsSimilar && !canSortTabs)
-            }
-            onClick={
-              closesDuplicates
-                ? () => void reviewDuplicates()
-                : sortsSimilar
-                  ? () => void sortTabs()
-                  : undefined
-            }
-          >
-            <span className="label">
-              <Icon size={15} aria-hidden="true" />
-              {label}
-            </span>
-            <span className="detail">{detail}</span>
-          </button>
-        ))}
+        <ActionTile
+          icon={Sparkles}
+          label="整理する"
+          detail={summary && !summary.canSort ? "並べ替え済み" : "似たタブを並べる"}
+          done={summary !== null && !summary.canSort && !sortingTabs}
+          active={sortingTabs}
+          disabled={busy || summary === null}
+          onClick={() => void sortTabs()}
+        />
+        <ActionTile
+          icon={Copy}
+          label="重複を削除"
+          detail={
+            summary === null
+              ? "確認しています"
+              : duplicateCount
+                ? `重複 ${duplicateCount}件`
+                : "重複なし"
+          }
+          done={summary !== null && duplicateCount === 0 && duplicateCandidates.length === 0}
+          active={checkingDuplicates || duplicateCandidates.length > 0}
+          disabled={busy || summary === null}
+          onClick={() => void reviewDuplicates()}
+        />
+        {/* 中身は #51 で作る。それまでは押せない仮のボタン */}
+        <ActionTile
+          icon={Clock}
+          label="未使用を削除"
+          detail="7日以上 5件"
+          done={false}
+          active={false}
+          disabled
+        />
       </div>
-      <p role="status" hidden={!actionMessage || duplicateCandidates.length > 0}>
+      <p
+        role="status"
+        className="action-message"
+        hidden={!actionMessage || duplicateCandidates.length > 0}
+      >
         {actionMessage}
       </p>
 
@@ -285,21 +419,17 @@ export default function App() {
       <section aria-labelledby="presets-heading">
         <div className="section-heading">
           <h1 id="presets-heading">プリセット</h1>
-          {loading ? null : session ? (
-            <button type="button" className="edit-button" onClick={handleLogout}>
-              ログアウト
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="edit-button"
-              onClick={handleLogin}
-              disabled={signingIn}
-              aria-busy={signingIn}
-            >
-              {signingIn ? "ログイン中…" : "ログイン"}
-            </button>
-          )}
+          {session ? (
+            <div className="section-tools">
+              <PageArrows page={currentPage} total={presets.length} onPageChange={setPage} />
+              {openPresetsPage ? (
+                <button type="button" className="edit-button" onClick={openPresetsPage}>
+                  <Pencil size={15} aria-hidden="true" />
+                  追加・編集
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {authError ? (
           <p role="alert" className="auth-error">
@@ -311,49 +441,46 @@ export default function App() {
             {presetError}
           </p>
         ) : null}
-        <div className="presets">
-          {presets.map((preset) => {
-            const { openable, skipped } = partitionPresetUrls(preset.urls);
-            return (
-              <button
-                type="button"
-                className="preset"
-                key={preset.id}
-                disabled={openable.length === 0 || openingId !== null}
-                aria-busy={openingId === preset.id}
-                onClick={() => handleOpenPreset(preset)}
-              >
-                <span className="label">
-                  <Square size={17} aria-hidden="true" />
-                  {preset.name}
-                </span>
-                <span className="detail">
-                  {presetDetail(openingId === preset.id, openable, skipped)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {loading ? null : session ? (
+          presets.length > 0 ? (
+            <PresetPager
+              presets={presets}
+              page={currentPage}
+              onPageChange={setPage}
+              openingId={openingId}
+              onOpen={(preset) => void handleOpenPreset(preset)}
+            />
+          ) : (
+            <p className="presets-empty">
+              プリセットはまだありません。「追加・編集」から作れます。
+            </p>
+          )
+        ) : (
+          <button
+            type="button"
+            className="login-button"
+            onClick={() => void handleLogin()}
+            disabled={signingIn}
+            aria-busy={signingIn}
+          >
+            <LogIn size={18} aria-hidden="true" />
+            {signingIn ? "ログイン中…" : "Googleでログイン"}
+          </button>
+        )}
       </section>
 
-      <button type="button" className="open-tabs" disabled>
+      <button
+        type="button"
+        className="open-tabs"
+        disabled={!openOrganizePage}
+        onClick={openOrganizePage ?? undefined}
+      >
         <ArrowUpRight size={18} aria-hidden="true" />
-        <span>開いているタブを詳しく見る</span>
-        <span className="tab-count">12件</span>
+        <span className="open-tabs-label">開いているタブを詳しく見る</span>
+        <span className="tab-count">{summary ? `${summary.tabCount}件` : "…"}</span>
       </button>
+
+      {toast ? <PopupToast {...toast} onClose={() => setToast(null)} /> : null}
     </main>
   );
-}
-
-function presetDetail(opening: boolean, openable: string[], skipped: string[]): string {
-  if (opening) {
-    return "開いています…";
-  }
-  if (openable.length === 0) {
-    return "開けるURLなし";
-  }
-  if (skipped.length > 0) {
-    return `${openable.length} tabs（${skipped.length}件除外）`;
-  }
-  return `${openable.length} tabs`;
 }

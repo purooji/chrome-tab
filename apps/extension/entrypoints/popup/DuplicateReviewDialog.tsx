@@ -40,15 +40,10 @@ export default function DuplicateReviewDialog({
       <header className="duplicate-review-header">
         <h2 id="duplicate-review-heading">閉じるタブ（{candidates.length}件）</h2>
         <div className="duplicate-review-actions">
-          <button type="button" className="edit-button" disabled={busy} onClick={onCancel}>
+          <button type="button" disabled={busy} onClick={onCancel}>
             キャンセル
           </button>
-          <button
-            type="button"
-            className="edit-button"
-            disabled={busy || selectedIds.size === 0}
-            onClick={onConfirm}
-          >
+          <button type="button" disabled={busy || selectedIds.size === 0} onClick={onConfirm}>
             {busy ? "確認中…" : `${selectedIds.size}件を閉じる`}
           </button>
         </div>
