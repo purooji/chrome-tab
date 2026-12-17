@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { type PresetInput, type PresetRow, presetInputSchema } from "./preset";
+import { type PresetInput, type PresetRow, presetInputSchema, presetRowSchema } from "./preset";
 
 const PRESET_COLUMNS = "id, user_id, name, urls, created_at, updated_at";
 
@@ -24,7 +24,7 @@ export async function listPresets(client: SupabaseClient): Promise<PresetRow[]> 
     throw error;
   }
 
-  return (data ?? []) as PresetRow[];
+  return presetRowSchema.array().parse(data ?? []);
 }
 
 export async function createPreset(client: SupabaseClient, input: PresetInput): Promise<PresetRow> {
@@ -41,7 +41,7 @@ export async function createPreset(client: SupabaseClient, input: PresetInput): 
     throw error ?? new Error("プリセットの作成に失敗しました");
   }
 
-  return data as PresetRow;
+  return presetRowSchema.parse(data);
 }
 
 export async function updatePreset(
@@ -64,7 +64,7 @@ export async function updatePreset(
     throw error ?? new Error("プリセットの更新に失敗しました");
   }
 
-  return data as PresetRow;
+  return presetRowSchema.parse(data);
 }
 
 export async function deletePreset(client: SupabaseClient, id: string): Promise<void> {

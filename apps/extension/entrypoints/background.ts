@@ -1,9 +1,23 @@
+import { browser } from "wxt/browser";
+import {
+  type OpenPresetResult,
+  openPresetInNewWindow,
+  openPresetMessageSchema,
+} from "../utils/open-preset";
+
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
       console.error("Tab Tidy の保存領域を初期化できませんでした。", error);
     }),
   );
+
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    if (!isOpenPresetRequest(message)) {
+      return undefined;
+    }
+    return handleOpenPreset(message);
+  });
 });
 
 async function initializeStorage() {
@@ -11,5 +25,36 @@ async function initializeStorage() {
 
   if (presets === undefined) {
     await browser.storage.local.set({ presets: [] });
+  }
+}
+
+function isOpenPresetRequest(message: unknown): boolean {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    (message as { type?: unknown }).type === "open-preset"
+  );
+}
+
+// ポップアップはウィンドウのフォーカスが移ると閉じて処理が中断されるため、
+// タブを開いてグループ化するまでをBackgroundで行い、応答を返してからフォーカスを移す。
+export async function handleOpenPreset(message: unknown): Promise<OpenPresetResult> {
+  const parsed = openPresetMessageSchema.safeParse(message);
+  if (!parsed.success) {
+    return { ok: false, error: "プリセットの形式が不正です" };
+  }
+
+  try {
+    const { windowId } = await openPresetInNewWindow(browser, parsed.data);
+    // 応答（return）を先に返すため、フォーカス移動は待たずに別チェーンで実行する
+    void Promise.resolve().then(() =>
+      browser.windows.update(windowId, { focused: true }).catch((error: unknown) => {
+        console.error("新しいウィンドウにフォーカスできませんでした。", error);
+      }),
+    );
+    return { ok: true };
+  } catch (error) {
+    console.error("プリセットを開けませんでした。", error);
+    return { ok: false, error: "プリセットを開けませんでした。もう一度お試しください。" };
   }
 }
