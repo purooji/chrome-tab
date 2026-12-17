@@ -8,5 +8,7 @@ playwright-report/
 test-results/
 .env
 .env.local
+# 本番の値などモード別のローカル設定（例：.env.store.local）
+.env.*.local
 .DS_Store
 *.log
