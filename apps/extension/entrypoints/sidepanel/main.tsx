@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
+import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import "./style.css";
 
 async function loadTabs() {
@@ -62,12 +63,8 @@ function App() {
     snapshot.groups.flatMap(({ tabs }) => tabs.map((tab) => [tab.id, tab])),
   );
   const candidates = [...duplicates.values()].filter((tab) => !tab.keep);
-  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const unused = new Set(
-    snapshot.tabs
-      .filter((tab) => tab.lastAccessed !== undefined && tab.lastAccessed <= cutoff)
-      .map((tab) => tab.id),
-  );
+  // ポップアップの「未使用を削除」と同じ基準（表示中・ピン留め・音が出ているタブは含めない）
+  const unused = new Set(findUnusedTabs(snapshot.tabs, Date.now()).map((tab) => tab.id));
   const search = query.trim().toLowerCase();
   const domains = new Map<string, Snapshot["tabs"]>();
 
@@ -241,7 +238,9 @@ function App() {
                           {duplicate.keep ? "残す" : "重複"}
                         </span>
                       )}
-                      {unused.has(tab.id) && <span className="badge amber">7日以上未使用</span>}
+                      {unused.has(tab.id) && (
+                        <span className="badge amber">{DEFAULT_UNUSED_TAB_DAYS}日以上未使用</span>
+                      )}
                     </label>
                   );
                 })}

@@ -4,16 +4,20 @@ import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-reac
 import { useCallback, useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { signInWithGoogle, signOut } from "../../utils/auth";
-import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
+import {
+  closeReviewedTabs,
+  findReviewCandidates,
+  REVIEW_NOUNS,
+  type ReviewKind,
+  type TabReview,
+} from "../../utils/tab-review";
 import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
-
-type ReviewKind = "duplicates" | "unused";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles, sortsSimilar: true },
@@ -27,31 +31,6 @@ const actions = [
   review?: ReviewKind;
 }[];
 
-async function currentWindowTabs() {
-  return browser.tabs.query({ currentWindow: true });
-}
-
-/** 閉じる候補の種類ごとの、候補の集め方と表示用の名前 */
-const reviews: Record<
-  ReviewKind,
-  {
-    noun: string;
-    load: () => Promise<{ id: number; url: string; title: string }[]>;
-  }
-> = {
-  duplicates: {
-    noun: "重複タブ",
-    load: async () =>
-      findDuplicateTabs(await currentWindowTabs()).flatMap(({ tabs }) =>
-        tabs.filter((tab) => !tab.keep),
-      ),
-  },
-  unused: {
-    noun: "未使用のタブ",
-    load: async () => findUnusedTabs(await currentWindowTabs(), Date.now()),
-  },
-};
-
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
@@ -61,9 +40,8 @@ export default function App() {
   const [openingId, setOpeningId] = useState<string | null>(null);
   // 閉じる候補を集めている・閉じている最中か
   const [checkingTabs, setCheckingTabs] = useState(false);
-  // 確認ダイアログに出している候補の種類と、その候補
-  const [reviewKind, setReviewKind] = useState<ReviewKind>("duplicates");
-  const [candidates, setCandidates] = useState<{ id: number; url: string; title: string }[]>([]);
+  // 確認ダイアログに出している候補（種類と候補を一緒に持つ）。null なら出していない
+  const [review, setReview] = useState<TabReview | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
@@ -181,16 +159,15 @@ export default function App() {
   /** 閉じる候補を集めて、確認ダイアログに出す */
   async function reviewTabs(kind: ReviewKind) {
     if (checkingTabs || sortingTabs) return;
-    const { noun, load } = reviews[kind];
+    const noun = REVIEW_NOUNS[kind];
 
     setCheckingTabs(true);
-    setReviewKind(kind);
     setActionMessage(`${noun}を確認中…`);
     try {
-      const found = await load();
-      setCandidates(found);
-      setSelectedIds(new Set(found.map(({ id }) => id)));
-      setActionMessage(found.length ? "" : `閉じられる${noun}はありません。`);
+      const candidates = await findReviewCandidates(browser, kind, Date.now());
+      setReview(candidates.length ? { kind, candidates } : null);
+      setSelectedIds(new Set(candidates.map(({ id }) => id)));
+      setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {
       setActionMessage(`${noun}を確認できませんでした。`);
     } finally {
@@ -198,34 +175,29 @@ export default function App() {
     }
   }
 
-  /** 選んだ候補を閉じる。閉じる直前に候補を集め直し、状態が変わっていたら閉じずに選び直してもらう */
+  /** 選んだ候補を閉じる。状態が変わっていたら閉じずに選び直してもらう */
   async function closeSelectedTabs() {
-    const selected = candidates.filter(({ id }) => selectedIds.has(id));
-    if (checkingTabs || sortingTabs || selected.length === 0) return;
-    const { noun, load } = reviews[reviewKind];
+    if (!review || checkingTabs || sortingTabs || selectedIds.size === 0) return;
+    const noun = REVIEW_NOUNS[review.kind];
 
     setCheckingTabs(true);
     try {
-      const latest = await load();
-      const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
-      const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
-      if (stillEligible.length !== selected.length) {
-        setCandidates(latest);
-        setSelectedIds(new Set(stillEligible.map(({ id }) => id)));
+      const result = await closeReviewedTabs(browser, review, selectedIds, Date.now());
+      if (result.status === "changed") {
+        const { candidates } = result.review;
+        setReview(candidates.length ? result.review : null);
+        setSelectedIds(result.selectedIds);
         setActionMessage(
-          latest.length
+          candidates.length
             ? "タブの状態が変わりました。閉じる候補をもう一度確認してください。"
             : `タブの状態が変わり、閉じられる${noun}はなくなりました。`,
         );
         return;
       }
-
-      const ids = stillEligible.map(({ id }) => id);
-      await browser.tabs.remove(ids);
-      setCandidates([]);
-      setActionMessage(`${ids.length}件の${noun}を閉じました。`);
+      setReview(null);
+      setActionMessage(`${result.count}件の${noun}を閉じました。`);
     } catch {
-      setCandidates([]);
+      setReview(null);
       setActionMessage(`${noun}の削除を完了できませんでした。候補を確認し直してください。`);
     } finally {
       setCheckingTabs(false);
@@ -280,13 +252,13 @@ export default function App() {
           );
         })}
       </div>
-      <p role="status" hidden={!actionMessage || candidates.length > 0}>
+      <p role="status" hidden={!actionMessage || review !== null}>
         {actionMessage}
       </p>
 
-      {candidates.length > 0 && (
+      {review && (
         <DuplicateReviewDialog
-          candidates={candidates}
+          candidates={review.candidates}
           selectedIds={selectedIds}
           onToggle={(id, checked) => {
             setSelectedIds((previous) => {
@@ -299,7 +271,7 @@ export default function App() {
           busy={checkingTabs}
           message={actionMessage}
           onCancel={() => {
-            setCandidates([]);
+            setReview(null);
             setActionMessage("");
           }}
           onConfirm={() => void closeSelectedTabs()}
