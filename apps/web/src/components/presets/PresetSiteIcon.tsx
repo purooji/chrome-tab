@@ -1,13 +1,20 @@
-import { Globe } from "lucide-react";
+import { siteTone } from "./site";
 
-/** 登録済みタブの行に出すサイトアイコン（白背景＋枠線） */
-export function PresetSiteIcon() {
+type PresetSiteIconProps = {
+  host: string;
+  size?: "md" | "sm";
+};
+
+/** サイトの頭文字のアイコン。色はドメインごとに決まる */
+export function PresetSiteIcon({ host, size = "md" }: PresetSiteIconProps) {
+  const sizeClass =
+    size === "md" ? "size-7 rounded-md text-[13px]" : "size-6 rounded-md text-[11px]";
   return (
     <span
       aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-brand"
+      className={`flex shrink-0 items-center justify-center font-bold ${sizeClass} ${siteTone(host)}`}
     >
-      <Globe size={14} />
+      {host.charAt(0).toUpperCase()}
     </span>
   );
 }

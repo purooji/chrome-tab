@@ -537,6 +537,12 @@ h1 {
   display: block;
 }
 
+/* 未使用のタブの「〇日前に表示」。閉じてよいか判断しやすいよう、URLより目立たせる（サイドパネルの未使用の色） */
+.duplicate-review .last-accessed {
+  color: #80510c;
+  font-weight: 600;
+}
+
 .duplicate-review-actions {
   display: flex;
   justify-content: flex-end;
