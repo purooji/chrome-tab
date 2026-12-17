@@ -246,6 +246,35 @@ describe("presetsの並び順（sort_order）", () => {
     expect(await names()).toEqual(["B", "C"]);
   });
 
+  it("並べ替えでは、順番が変わった行だけを更新する（他の行の updated_at は変わらない）", async () => {
+    await clearPresets();
+    const [a, b, c] = await createNamed("A", "B", "C");
+
+    // A と B だけを入れ替える。C は 2 のまま
+    await reorderPresets(client, [b?.id ?? "", a?.id ?? "", c?.id ?? ""]);
+
+    const after = new Map((await listPresets(client)).map((p) => [p.name, p.updated_at]));
+    expect(after.get("C")).toBe(c?.updated_at);
+    expect(after.get("A")).not.toBe(a?.updated_at);
+    expect(after.get("B")).not.toBe(b?.updated_at);
+  });
+
+  it("sort_order も created_at も同じなら id 順に並ぶ", async () => {
+    await clearPresets();
+    const created = await createNamed("A", "B", "C");
+    const sameTime = "2026-01-01T00:00:00+00:00";
+    await admin
+      .from("presets")
+      .update({ sort_order: 0, created_at: sameTime })
+      .in(
+        "id",
+        created.map((p) => p.id),
+      );
+
+    const expected = [...created].sort((x, y) => (x.id < y.id ? -1 : 1)).map((p) => p.name);
+    expect(await names()).toEqual(expected);
+  });
+
   it("プリセットが0件なら、空の並びで呼んでもエラーにならない", async () => {
     await clearPresets();
     await expect(reorderPresets(client, [])).resolves.toBeUndefined();

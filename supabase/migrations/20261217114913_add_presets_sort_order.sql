@@ -1,6 +1,6 @@
 -- presets にユーザーが決めた表示順（sort_order）を追加する（#56、docs/db-design.md参照）
 --
--- - 並べるときは sort_order, created_at の順（同じ値になっても表示順が揺れないように）
+-- - 並べるときは sort_order, created_at, id の順（同じ値になっても表示順が揺れないように）
 -- - 番号は大小関係だけに意味があり、削除などで隙間ができても詰め直さない
 -- - sort_order を変えられるのは reorder_presets だけ。全件の並びを受け取り、1トランザクションで更新する
 -- - 同時に並べ替えた場合は後勝ち
@@ -23,10 +23,10 @@ alter table public.presets
   alter column sort_order set not null,
   add constraint presets_sort_order_non_negative check (sort_order >= 0);
 
--- 一覧の取得（user_id で絞って sort_order, created_at 順）に使う。
+-- 一覧の取得（user_id で絞って sort_order, created_at, id 順）に使う。
 -- 先頭が user_id なので、user_id だけのインデックスはこれで代わりになる
 create index presets_user_id_sort_order_idx
-  on public.presets (user_id, sort_order, created_at);
+  on public.presets (user_id, sort_order, created_at, id);
 drop index public.presets_user_id_idx;
 
 -- クライアント（anon / authenticated）が書ける列を絞る。
@@ -99,11 +99,13 @@ begin
       using errcode = '22023', hint = 'stale';
   end if;
 
+  -- 順番が変わる行だけを更新する（変わらない行の updated_at を動かさない）
   update public.presets as p
   set sort_order = t.position - 1
   from unnest(ordered_ids) with ordinality as t(id, position)
   where p.id = t.id
-    and p.user_id = current_user_id;
+    and p.user_id = current_user_id
+    and p.sort_order is distinct from t.position - 1;
 end;
 $$;
 

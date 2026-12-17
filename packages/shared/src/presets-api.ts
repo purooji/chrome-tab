@@ -20,13 +20,14 @@ async function getCurrentUserId(client: SupabaseClient): Promise<string> {
   return user.id;
 }
 
-/** ユーザーが決めた表示順（sort_order、同じ値なら作成の古い順）で返す */
+/** ユーザーが決めた表示順（sort_order、同じ値なら作成の古い順、それも同じならid順）で返す */
 export async function listPresets(client: SupabaseClient): Promise<PresetRow[]> {
   const { data, error } = await client
     .from("presets")
     .select(PRESET_COLUMNS)
     .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) {
     throw error;

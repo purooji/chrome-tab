@@ -26,7 +26,7 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 | `created_at` | `timestamptz` | NOT NULL, default `now()`       |                            |
 | `updated_at` | `timestamptz` | NOT NULL, default `now()`       | 更新時にトリガーで更新     |
 
-インデックス：`(user_id, sort_order, created_at)`（一覧の取得用。`user_id`だけの検索にも使える）
+インデックス：`(user_id, sort_order, created_at, id)`（一覧の取得用。`user_id`だけの検索にも使える）
 
 `urls`を`jsonb`配列にする理由：MVPでは「URLのリストを順番通りに開く」以外の要件が無いため、別テーブルに正規化するより単純な配列で十分。将来的に「URLごとのメモ」等が必要になったら正規化を検討する。
 
@@ -34,7 +34,7 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 
 ユーザーがWebの並び順画面で決めた順番。Webの一覧（`listPresets`）と拡張機能のポップアップ（`fetchPresets`）は同じ順で表示する。
 
-- **並べ方**：`sort_order`の小さい順、同じ値なら`created_at`の古い順（同じ値になっても表示順が揺れないように）
+- **並べ方**：`sort_order`の小さい順、同じ値なら`created_at`の古い順、それも同じなら`id`順（同じ値になっても表示順が揺れないように）
 - **作成時**：`sort_order`を指定しなければ、トリガー（`set_preset_sort_order`）がそのユーザーの最大値 + 1 を入れ、末尾に並ぶ
 - **並べ替え**：Postgres関数`reorder_presets(ordered_ids uuid[])`を`rpc`で呼ぶ（`packages/shared`の`reorderPresets`）。渡したIDの順に`0, 1, 2, ...`を振る
   - 1回のリクエスト（1トランザクション）でまとめて更新するので、途中で失敗して順番が壊れることはない
@@ -46,7 +46,7 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 - **同時に並べ替えた場合**：後から保存したほうが勝つ
 - **upsertにしなかった理由**：複数行のupsertでは`name`・`urls`も一緒に送る必要があり、別の画面で同時に編集した内容を上書きしたり、削除済みの行を作り直したりする危険があるため
 - 既存の行には、マイグレーションでユーザーごと・`created_at`の古い順に`0, 1, 2, ...`を振った
-- 並べ替えでも`updated_at`は更新される（更新トリガーは列を区別しない）
+- 並べ替えでは、順番が変わった行だけを更新する（変わらない行の`updated_at`は動かない。順番が変わった行の`updated_at`は、更新トリガーが列を区別しないため更新される）
 
 ## RLS（Row Level Security）
 

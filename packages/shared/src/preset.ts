@@ -39,7 +39,7 @@ export const presetRowSchema = z.object({
   user_id: z.string(),
   name: z.string(),
   urls: z.array(z.string()),
-  /** ユーザーが決めた表示順。小さい順に並べ、同じ値なら created_at の古い順（#56） */
+  /** ユーザーが決めた表示順。小さい順に並べ、同じ値なら created_at の古い順、それも同じなら id 順（#56） */
   sort_order: z.number().int(),
   created_at: z.string(),
   updated_at: z.string(),
