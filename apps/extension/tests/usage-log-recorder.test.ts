@@ -62,8 +62,25 @@ describe("recordUrl", () => {
         lastActivatedAt: clock,
         sessionId: "session-1",
         source: "opened",
+        openedBy: "tab",
       }),
     ]);
+  });
+
+  it("検索語やトークンを残さないよう、URLのクエリはすべて除いて記録する", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://www.google.com/search?q=秘密" });
+    await recorder.recordUrl({ id: 2, windowId: 10, url: "https://example.com/?token=abc" });
+
+    expect((await all()).map((event) => event.url)).toEqual([
+      "https://www.google.com/search",
+      "https://example.com",
+    ]);
+  });
+
+  it("クエリだけが違うページへの移動では、レコードを増やさない", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://www.google.com/search?q=a" });
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://www.google.com/search?q=b" });
+    expect(await all()).toHaveLength(1);
   });
 
   it("http/https以外は記録しない", async () => {
@@ -89,7 +106,15 @@ describe("recordUrl", () => {
       closedAt: null,
       sessionId: a?.sessionId,
       source: "opened",
+      openedBy: "navigation",
     });
+    expect(a?.openedBy).toBe("tab");
+  });
+
+  it("http/https以外のページ（新しいタブページなど）から開いたら、タブで開いたものとして扱う", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "chrome://newtab/" });
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://example.com" });
+    expect((await all())[0]?.openedBy).toBe("tab");
   });
 
   it("正規化して同じURLになる移動（ハッシュ・utm_*の違い）では、レコードを増やさない", async () => {

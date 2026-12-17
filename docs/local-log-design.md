@@ -12,38 +12,40 @@ URL・タイトルなどの閲覧データはサーバーに送らない方針�
 
 実装：`apps/extension/utils/usage-log/`（#42）。1レコード = 1つのタブで1つのページ（正規化したURL）を開いていた期間。同じ`groupKey`内の移動でもレコードを分け、`groupKey`でのまとめは集計側で行う（「そのグループでよく開くURL」を提案に使えるようにするため）。
 
-| フィールド        | 型                       | 備考                                                                                                                                                                 |
-| ----------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | `number`（自動採番）     | Dexieの`++id`                                                                                                                                                        |
-| `tabId`           | `number`                 | 開いている間の照合用。ブラウザ再起動で振り直されるため、閉じた後の集計には使わない                                                                                   |
-| `windowId`        | `number`                 |                                                                                                                                                                      |
-| `url`             | `string`                 | 正規化済みURL（`@tab-tidy/shared`の`normalizeUrl`）                                                                                                                  |
-| `domain`          | `string`                 | ホスト名                                                                                                                                                             |
-| `groupKey`        | `string`                 | ホスト名＋パス先頭1階層（`@tab-tidy/shared`の`toGroupKey`。例：`github.com/purooji`）                                                                                |
-| `title`           | `string`                 | タブのタイトル（変わったら更新）                                                                                                                                     |
-| `openedAt`        | `number`（epoch ms）     | タブを開いた時刻。`tab.lastAccessed`は使わず自前で記録                                                                                                               |
-| `closedAt`        | `number \| null`         | タブを閉じた（または別のURLへ移動した）時刻。開いている間は`null`                                                                                                    |
-| `lastActivatedAt` | `number \| null`         | 最後にアクティブになった時刻。一度も表示されていなければ`null`（未使用タブの判定に使う）                                                                             |
-| `sessionId`       | `string`                 | 「ひとまとまりに開かれたタブ群」をまとめるID（下記参照）                                                                                                             |
-| `source`          | `"opened" \| "snapshot"` | `snapshot`は起動・インストール時に既に開いていたタブ、およびブラウザ起動直後（15秒以内）に開かれたタブ（＝復元とみなす）の取り込み。提案の共起集計からは除外する想定 |
+| フィールド        | 型                       | 備考                                                                                                                                                                                            |
+| ----------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `number`（自動採番）     | Dexieの`++id`                                                                                                                                                                                   |
+| `tabId`           | `number`                 | 開いている間の照合用。ブラウザ再起動で振り直されるため、閉じた後の集計には使わない                                                                                                              |
+| `windowId`        | `number`                 |                                                                                                                                                                                                 |
+| `url`             | `string`                 | ログ用に正規化したURL（`usage-log/url.ts`の`toLogUrl`。`normalizeUrl`に加えてクエリもすべて除く。検索語・トークンを端末内にも残さず、提案からプリセット＝サーバーに入り込まないようにするため） |
+| `domain`          | `string`                 | ホスト名                                                                                                                                                                                        |
+| `groupKey`        | `string`                 | ホスト名＋パス先頭1階層（`@tab-tidy/shared`の`toGroupKey`。例：`github.com/purooji`）                                                                                                           |
+| `title`           | `string`                 | タブのタイトル（変わったら更新）                                                                                                                                                                |
+| `openedAt`        | `number`（epoch ms）     | タブを開いた時刻。`tab.lastAccessed`は使わず自前で記録                                                                                                                                          |
+| `closedAt`        | `number \| null`         | タブを閉じた（または別のURLへ移動した）時刻。開いている間は`null`                                                                                                                               |
+| `lastActivatedAt` | `number \| null`         | 最後にアクティブになった時刻。一度も表示されていなければ`null`（未使用タブの判定に使う）                                                                                                        |
+| `sessionId`       | `string`                 | 「ひとまとまりに開かれたタブ群」をまとめるID（下記参照）                                                                                                                                        |
+| `source`          | `"opened" \| "snapshot"` | `snapshot`は起動・インストール時に既に開いていたタブ、およびブラウザ起動直後（15秒以内）に開かれたタブ（＝復元とみなす）の取り込み。提案の共起集計からは除外する想定                            |
+| `openedBy`        | `"tab" \| "navigation"`  | `tab`は新しいタブ（またはhttp/https以外のページ）から開いた、`navigation`は同じタブで別のページから移ってきた。提案の共起集計では`tab`だけを使う                                                |
 
 ```ts
-db.version(1).stores({
+// v2（#43）：openedBy を追加し、既存レコードのURLからクエリを除く。インデックスは同じ
+db.version(2).stores({
   tabEvents: "++id, tabId, url, domain, groupKey, openedAt, sessionId",
 });
 ```
 
 ## 記録のルール
 
-| イベント                                            | 処理                                                                                                                                                             |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tabs.onCreated`（URLあり）/ `onUpdated`（URL変化） | 同じURL（正規化後）→何もしない。別のURL→前を閉じて新規（同じ`groupKey`内でも分ける。`sessionId`・`source`は前のレコードから引き継ぐ）。http/https以外→前を閉じる |
-| `tabs.onUpdated`（タイトル変化）                    | `title`を更新                                                                                                                                                    |
-| `tabs.onActivated` / `windows.onFocusChanged`       | `lastActivatedAt`を更新                                                                                                                                          |
-| `tabs.onRemoved`                                    | `closedAt`を記録                                                                                                                                                 |
-| `tabs.onReplaced`                                   | `tabId`を差し替え                                                                                                                                                |
-| `runtime.onStartup`                                 | 前回のブラウザセッションで開かれた記録と、存在しないタブの記録を閉じ（`closedAt = lastActivatedAt ?? openedAt`）、未記録のタブを`snapshot`で取り込む             |
-| `runtime.onInstalled`                               | 存在しないタブの記録だけ閉じ、未記録のタブを`snapshot`で取り込む。拡張機能の更新時は、既存の記録を今回のブラウザセッションのものとして扱う                       |
+| イベント                                            | 処理                                                                                                                                                                                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tabs.onCreated`（URLあり）/ `onUpdated`（URL変化） | 同じURL（`toLogUrl`後。クエリだけの違いは同じページ）→何もしない。別のURL→前を閉じて新規（同じ`groupKey`内でも分ける。`sessionId`・`source`は前のレコードから引き継ぎ、`openedBy`は`navigation`）。http/https以外→前を閉じる |
+| `tabs.onUpdated`（タイトル変化）                    | `title`を更新                                                                                                                                                                                                                |
+| `tabs.onActivated` / `windows.onFocusChanged`       | `lastActivatedAt`を更新                                                                                                                                                                                                      |
+| `tabs.onRemoved`                                    | `closedAt`を記録                                                                                                                                                                                                             |
+| `tabs.onReplaced`                                   | `tabId`を差し替え                                                                                                                                                                                                            |
+| `runtime.onStartup`                                 | 前回のブラウザセッションで開かれた記録と、存在しないタブの記録を閉じ（`closedAt = lastActivatedAt ?? openedAt`）、未記録のタブを`snapshot`で取り込む                                                                         |
+| `runtime.onInstalled`                               | 存在しないタブの記録だけ閉じ、未記録のタブを`snapshot`で取り込む。拡張機能の更新時は、既存の記録を今回のブラウザセッションのものとして扱う                                                                                   |
 
 イベントは同時に届くため、background内で直列に処理する。
 
@@ -65,11 +67,12 @@ db.version(1).stores({
 
 実装：`apps/extension/utils/preset-suggestions.ts`の`suggestPresets(events, existingPresets, options)`（#43）。Dexieに依存しない純粋関数。
 
-1. `source: "opened"`のレコードだけを使い、`sessionId`ごとに`groupKey`の集合を作る（同じセッションで同じ`groupKey`を何度開いても1回）。1セッションの`groupKey`は10件までで、超えた分は全体でよく開かれるものを残す
+1. `source: "opened"`かつ`openedBy: "tab"`のレコードだけを使い（同じタブでのページ移動は「一緒に開いた」とは言えないため）、`sessionId`ごとに`groupKey`の集合を作る（同じセッションで同じ`groupKey`を何度開いても1回）。1セッションの`groupKey`は10件までで、超えた分は全体でよく開かれるものを残す
 2. Apriori法で、2〜5個の組み合わせのうち3回以上のセッションに出てくるものを数える
-3. 大きい組み合わせに含まれる小さい組み合わせは、大きい方の回数が小さい方の8割以上なら除外する（A+Bが10回・A+B+Cが3回なら両方残す）
-4. 既存のプリセット（URLを`groupKey`に変換して比較）に含まれる、または重なり（Jaccard係数）が0.75以上の組み合わせを除外する
-5. 回数→組み合わせの大きさ→最後に開いた時刻の順に並べ、上位10件を返す。各`groupKey`の代表URLは、その組み合わせが出てきたセッションで一番よく開かれたURL。名前の初期値はドメインを「 + 」でつなげたもの
+3. all-confidence（組み合わせの回数 ÷ 含まれる`groupKey`のうち一番多い単独の回数）が0.2未満の組み合わせを除外する。検索・メールのようにどのセッションにも出てくるサイトが、回数だけで何とでも組み合わさるのを防ぐ（例：検索100回・サイトY5回・一緒に3回 → 0.03で除外）。いつも一緒に開くなら1.0
+4. 大きい組み合わせに含まれる小さい組み合わせは、大きい方の回数が小さい方の8割以上なら除外する（A+Bが10回・A+B+Cが3回なら両方残す）
+5. 既存のプリセット（URLを`groupKey`に変換して比較）に含まれる、または重なり（Jaccard係数）が0.75以上の組み合わせを除外する
+6. 回数→組み合わせの大きさ→最後に開いた時刻の順に並べ、上位10件を返す。各`groupKey`の代表URLは、その組み合わせが出てきたセッションで一番よく開かれたURL。名前の初期値はドメインを「 + 」でつなげたもの
 
 しきい値はすべて`options`で変えられる。
 

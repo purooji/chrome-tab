@@ -1,24 +1,25 @@
+import { toGroupKey } from "@tab-tidy/shared";
 import { describe, expect, it } from "vitest";
 import { type SuggestionEvent, suggestPresets } from "../utils/preset-suggestions";
 
 let clock = 0;
 
-/** 1セッション分のイベントを作る。URLの groupKey は ホスト名＋パス先頭1階層 */
+/** 1セッション分のイベントを作る（それぞれ新しいタブで開いたもの） */
 function session(
   sessionId: string,
   urls: string[],
   source: SuggestionEvent["source"] = "opened",
+  openedBy: SuggestionEvent["openedBy"] = "tab",
 ): SuggestionEvent[] {
   return urls.map((url) => {
-    const parsed = new URL(url);
-    const first = parsed.pathname.split("/").find(Boolean);
     clock += 1000;
     return {
       url,
-      domain: parsed.hostname,
-      groupKey: first ? `${parsed.hostname}/${first}` : parsed.hostname,
+      domain: new URL(url).hostname,
+      groupKey: toGroupKey(url) ?? url,
       sessionId,
       source,
+      openedBy,
       openedAt: clock,
     };
   });
@@ -32,6 +33,8 @@ const GITHUB = "https://github.com/purooji/chrome-tab";
 const NOTION = "https://www.notion.so/team";
 const SLACK = "https://app.slack.com/client";
 const DOCS = "https://docs.google.com/document/d/abc";
+const SEARCH = "https://www.google.com/search";
+const SITE_Y = "https://y.example/";
 
 describe("suggestPresets", () => {
   it("3回以上一緒に開いた組み合わせを候補にする", () => {
@@ -68,6 +71,36 @@ describe("suggestPresets", () => {
       ).flat(),
     ];
     expect(suggestPresets(events, [])).toEqual([]);
+  });
+
+  it("同じタブでページを移っただけの組み合わせは数えない", () => {
+    // 検索してから同じタブでGitHubに移る、を3回
+    const events = Array.from({ length: 3 }, (_, i) => [
+      ...session(`n-${i}`, [SEARCH]),
+      ...session(`n-${i}`, [GITHUB], "opened", "navigation"),
+    ]).flat();
+    expect(suggestPresets(events, [])).toEqual([]);
+  });
+
+  describe("どこでも出てくるサイト", () => {
+    // 検索は23回のセッションに出てくるが、サイトYと一緒なのは3回だけ
+    const events = [
+      ...Array.from({ length: 20 }, (_, i) =>
+        session(`u-${i}`, [SEARCH, `https://once${i}.example/`]),
+      ).flat(),
+      ...repeat(3, "y", [SEARCH, SITE_Y]),
+      ...repeat(3, "g", [GITHUB, NOTION]),
+    ];
+
+    it("一緒に開く割合が低ければ、回数が足りていても候補にしない", () => {
+      expect(suggestPresets(events, []).map((s) => s.groupKeys)).toEqual([
+        ["github.com/purooji", "www.notion.so/team"],
+      ]);
+    });
+
+    it("しきい値（minAllConfidence）は変えられる", () => {
+      expect(suggestPresets(events, [], { minAllConfidence: 0 })).toHaveLength(2);
+    });
   });
 
   it("同じセッションで同じ groupKey を何度開いても1回と数える", () => {

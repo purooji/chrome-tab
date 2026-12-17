@@ -6,7 +6,7 @@ import type { TabEvent } from "./usage-log/db";
 
 export type SuggestionEvent = Pick<
   TabEvent,
-  "url" | "domain" | "groupKey" | "sessionId" | "source" | "openedAt"
+  "url" | "domain" | "groupKey" | "sessionId" | "source" | "openedBy" | "openedAt"
 >;
 
 export type SuggestPresetsOptions = {
@@ -17,6 +17,13 @@ export type SuggestPresetsOptions = {
   maxSize: number;
   /** 1セッションで扱う groupKey の上限。超えた分は全体でよく開かれるものを優先して残す */
   maxKeysPerSession: number;
+  /**
+   * all-confidence（組み合わせの回数 ÷ 含まれる groupKey のうち一番多い単独の回数）の下限。
+   * 検索・メールのようにどのセッションにも出てくるサイトは回数だけ見ると何とでも組み合わさるため、
+   * 「そのサイトを開いたときに、どれくらいの割合で一緒に開いているか」で絞る。
+   * （例：検索100回・サイトY5回・一緒に3回 → 0.03 で除外。いつも一緒に開くなら 1.0）
+   */
+  minAllConfidence: number;
   /**
    * 小さい組み合わせを、それを含む大きい組み合わせにまとめて除外する基準。
    * 大きい方の回数が小さい方の回数のこの割合以上なら、小さい方を除外する。
@@ -34,6 +41,7 @@ export const DEFAULT_SUGGEST_OPTIONS: SuggestPresetsOptions = {
   minSize: 2,
   maxSize: 5,
   maxKeysPerSession: 10,
+  minAllConfidence: 0.2,
   absorbRatio: 0.8,
   existingSimilarity: 0.75,
   limit: 10,
@@ -73,8 +81,11 @@ export function suggestPresets(
 ): PresetSuggestion[] {
   const opts = { ...DEFAULT_SUGGEST_OPTIONS, ...options };
   const sessions = buildSessions(events, opts.maxKeysPerSession);
-  const frequent = findFrequentItemsets(sessions, opts);
-  const candidates = removeAbsorbed(frequent, opts);
+  const { itemsets, singleSupport } = findFrequentItemsets(sessions, opts);
+  const correlated = itemsets.filter(
+    (itemset) => allConfidence(itemset, singleSupport) >= opts.minAllConfidence,
+  );
+  const candidates = removeAbsorbed(correlated, opts);
   const presetKeySets = existingPresets.map(toPresetKeySet);
 
   return (
@@ -104,8 +115,8 @@ export function suggestPresets(
 function buildSessions(events: readonly SuggestionEvent[], maxKeys: number): Session[] {
   const bySession = new Map<string, Session>();
   for (const event of events) {
-    // snapshot（起動時の取り込み・復元）は「一緒に開いた」とは言えないので使わない
-    if (event.source !== "opened") {
+    // snapshot（起動時の取り込み・復元）と、同じタブでのページ移動は「一緒に開いた」とは言えないので使わない
+    if (event.source !== "opened" || event.openedBy !== "tab") {
       continue;
     }
     let session = bySession.get(event.sessionId);
@@ -154,12 +165,14 @@ type Itemset = { keys: string[]; sessionIndexes: number[] };
 function findFrequentItemsets(
   sessions: readonly Session[],
   opts: SuggestPresetsOptions,
-): Itemset[] {
+): { itemsets: Itemset[]; singleSupport: Map<string, number> } {
   const result: Itemset[] = [];
   let previous = new Set<string>();
   // サイズ1：単独で minSupport 回以上出てくる groupKey
   const singles = countCombinations(sessions, 1, null, () => true);
+  const singleSupport = new Map<string, number>();
   for (const [id, sessionIndexes] of singles) {
+    singleSupport.set(id, sessionIndexes.length);
     if (sessionIndexes.length >= opts.minSupport) {
       previous.add(id);
     }
@@ -183,7 +196,13 @@ function findFrequentItemsets(
       }
     }
   }
-  return result;
+  return { itemsets: result, singleSupport };
+}
+
+/** 組み合わせの回数 ÷ 含まれる groupKey のうち一番多い単独の回数 */
+function allConfidence(itemset: Itemset, singleSupport: ReadonlyMap<string, number>): number {
+  const maxSingle = Math.max(...itemset.keys.map((key) => singleSupport.get(key) ?? 0));
+  return maxSingle === 0 ? 0 : itemset.sessionIndexes.length / maxSingle;
 }
 
 function countCombinations(
