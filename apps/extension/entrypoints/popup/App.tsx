@@ -9,12 +9,18 @@ import { requestOpenPreset } from "../../utils/open-preset";
 import { partitionPresetUrls } from "../../utils/preset-urls";
 import { fetchPresets } from "../../utils/presets";
 import { supabase } from "../../utils/supabase";
+import DuplicateReviewDialog from "./DuplicateReviewDialog";
 
 const actions = [
   { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles },
-  { label: "重複を削除", detail: "重複タブをまとめて閉じる", icon: Copy, closesDuplicates: true },
+  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, closesDuplicates: true },
   { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
 ];
+
+async function loadDuplicateCandidates() {
+  const tabs = await browser.tabs.query({ currentWindow: true });
+  return findDuplicateTabs(tabs).flatMap(({ tabs }) => tabs.filter((tab) => !tab.keep));
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -23,7 +29,11 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [closingDuplicates, setClosingDuplicates] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+  const [duplicateCandidates, setDuplicateCandidates] = useState<
+    Awaited<ReturnType<typeof loadDuplicateCandidates>>
+  >([]);
+  const [selectedDuplicateIds, setSelectedDuplicateIds] = useState<Set<number>>(new Set());
   const [duplicateMessage, setDuplicateMessage] = useState("");
 
   useEffect(() => {
@@ -94,28 +104,52 @@ export default function App() {
     });
   };
 
-  async function closeDuplicates() {
-    if (closingDuplicates) return;
+  async function reviewDuplicates() {
+    if (checkingDuplicates) return;
 
-    setClosingDuplicates(true);
+    setCheckingDuplicates(true);
     setDuplicateMessage("重複タブを確認中…");
     try {
-      const tabs = await browser.tabs.query({ currentWindow: true });
-      const ids = findDuplicateTabs(tabs).flatMap(({ tabs }) =>
-        tabs.filter((tab) => !tab.keep).map((tab) => tab.id),
-      );
+      const candidates = await loadDuplicateCandidates();
+      setDuplicateCandidates(candidates);
+      setSelectedDuplicateIds(new Set(candidates.map(({ id }) => id)));
+      setDuplicateMessage(candidates.length ? "" : "閉じられる重複タブはありません。");
+    } catch {
+      setDuplicateMessage("重複タブを確認できませんでした。");
+    } finally {
+      setCheckingDuplicates(false);
+    }
+  }
 
-      if (ids.length === 0) {
-        setDuplicateMessage("閉じられる重複タブはありません。");
+  async function closeDuplicates() {
+    const selected = duplicateCandidates.filter(({ id }) => selectedDuplicateIds.has(id));
+    if (checkingDuplicates || selected.length === 0) return;
+
+    setCheckingDuplicates(true);
+    try {
+      const latest = await loadDuplicateCandidates();
+      const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
+      const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
+      if (stillEligible.length !== selected.length) {
+        setDuplicateCandidates(latest);
+        setSelectedDuplicateIds(new Set(stillEligible.map(({ id }) => id)));
+        setDuplicateMessage(
+          latest.length
+            ? "タブの状態が変わりました。閉じる候補をもう一度確認してください。"
+            : "タブの状態が変わり、閉じられる重複タブはなくなりました。",
+        );
         return;
       }
 
+      const ids = stillEligible.map(({ id }) => id);
       await browser.tabs.remove(ids);
+      setDuplicateCandidates([]);
       setDuplicateMessage(`${ids.length}件の重複タブを閉じました。`);
     } catch {
-      setDuplicateMessage("重複タブの削除を完了できませんでした。");
+      setDuplicateCandidates([]);
+      setDuplicateMessage("重複タブの削除を完了できませんでした。候補を確認し直してください。");
     } finally {
-      setClosingDuplicates(false);
+      setCheckingDuplicates(false);
     }
   }
 
@@ -137,8 +171,8 @@ export default function App() {
             type="button"
             className="action"
             key={label}
-            disabled={!closesDuplicates || closingDuplicates}
-            onClick={closesDuplicates ? () => void closeDuplicates() : undefined}
+            disabled={!closesDuplicates || checkingDuplicates}
+            onClick={closesDuplicates ? () => void reviewDuplicates() : undefined}
           >
             <span className="label">
               <Icon size={15} aria-hidden="true" />
@@ -148,9 +182,31 @@ export default function App() {
           </button>
         ))}
       </div>
-      <p role="status" hidden={!duplicateMessage}>
+      <p role="status" hidden={!duplicateMessage || duplicateCandidates.length > 0}>
         {duplicateMessage}
       </p>
+
+      {duplicateCandidates.length > 0 && (
+        <DuplicateReviewDialog
+          candidates={duplicateCandidates}
+          selectedIds={selectedDuplicateIds}
+          onToggle={(id, checked) => {
+            setSelectedDuplicateIds((previous) => {
+              const next = new Set(previous);
+              if (checked) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+          }}
+          busy={checkingDuplicates}
+          message={duplicateMessage}
+          onCancel={() => {
+            setDuplicateCandidates([]);
+            setDuplicateMessage("");
+          }}
+          onConfirm={() => void closeDuplicates()}
+        />
+      )}
 
       <section aria-labelledby="presets-heading">
         <div className="section-heading">
