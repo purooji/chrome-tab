@@ -93,15 +93,23 @@ describe("registerUsageLog", () => {
     expect(await fakeBrowser.alarms.get(CLEANUP_ALARM_NAME)).toBeDefined();
   });
 
-  it("拡張機能の更新では、既存の記録を今回のブラウザセッションのものとして扱う", async () => {
-    await fakeBrowser.runtime.onInstalled.trigger({ reason: "update", previousVersion: "0.0.0" });
-    await flush();
+  it.each([
+    ["インストール", { reason: "install" as const }],
+    ["更新", { reason: "update" as const, previousVersion: "0.0.0" }],
+  ])(
+    "拡張機能の%sでは、既存の記録を今回のブラウザセッションのものとして扱う",
+    async (_, details) => {
+      // 以前に記録が始まっていても（storage.session に起動時刻があっても）0 に戻す
+      await fakeBrowser.storage.session.set({ usageLogBrowserStartedAt: 123 });
+      await fakeBrowser.runtime.onInstalled.trigger(details);
+      await flush();
 
-    expect(await fakeBrowser.storage.session.get("usageLogBrowserStartedAt")).toEqual({
-      usageLogBrowserStartedAt: 0,
-    });
-    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), "installed");
-  });
+      expect(await fakeBrowser.storage.session.get("usageLogBrowserStartedAt")).toEqual({
+        usageLogBrowserStartedAt: 0,
+      });
+      expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), "installed");
+    },
+  );
 
   it("ブラウザ起動時は起動時の突き合わせを行う", async () => {
     await fakeBrowser.runtime.onStartup.trigger();

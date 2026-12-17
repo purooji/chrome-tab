@@ -282,6 +282,28 @@ describe("syncOpenTabs", () => {
     expect(await db.tabEvents.count()).toBe(2);
   });
 
+  it("インストール時に取り込んだタブは、その後の表示やページ移動を同じ記録に続ける", async () => {
+    // onInstalled で起動時刻が 0（最古）になっている状態
+    browserStartedAt = 0;
+    await recorder.syncOpenTabs(
+      [{ id: 1, windowId: 10, url: "https://github.com/purooji" }],
+      "installed",
+    );
+    clock += 60_000;
+    await recorder.recordActivated(1);
+    const activatedAt = clock;
+    clock += 1000;
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://github.com/purooji/chrome-tab" });
+
+    const [snapshot, navigated] = await all();
+    expect(snapshot).toMatchObject({ lastActivatedAt: activatedAt, closedAt: clock });
+    expect(navigated).toMatchObject({
+      source: "snapshot",
+      openedBy: "navigation",
+      sessionId: snapshot?.sessionId,
+    });
+  });
+
   it("インストール・更新時は存在するタブの記録を続け、消えたタブの記録だけ閉じる", async () => {
     await recorder.recordUrl({ id: 1, windowId: 10, url: "https://keep.example" });
     await recorder.recordUrl({ id: 2, windowId: 10, url: "https://gone.example" });
