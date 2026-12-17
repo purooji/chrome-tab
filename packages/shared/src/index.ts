@@ -4,8 +4,31 @@ export {
   type PresetRow,
   type PresetSummary,
   presetInputSchema,
+  presetOrderSchema,
   presetRowSchema,
   presetSummarySchema,
 } from "./preset";
-export { createPreset, deletePreset, listPresets, updatePreset } from "./presets-api";
+export {
+  type DismissPresetSuggestionRequest,
+  type DismissPresetSuggestionResponse,
+  dismissPresetSuggestionRequestSchema,
+  dismissPresetSuggestionResponseSchema,
+  type ExternalRequest,
+  externalRequestSchema,
+  type GetPresetSuggestionsRequest,
+  type GetPresetSuggestionsResponse,
+  getPresetSuggestionsRequestSchema,
+  getPresetSuggestionsResponseSchema,
+  MAX_PRESET_SUGGESTIONS,
+  type PresetSuggestion,
+  presetSuggestionSchema,
+} from "./preset-suggestion";
+export {
+  createPreset,
+  deletePreset,
+  listPresets,
+  reorderPresets,
+  StalePresetOrderError,
+  updatePreset,
+} from "./presets-api";
 export { normalizeUrl, toGroupKey } from "./url";

@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { handleExternalMessage } from "../utils/external-messages";
 import {
   type OpenPresetResult,
   openPresetInNewWindow,
@@ -12,8 +13,14 @@ import {
   signInWithGoogle,
 } from "../utils/sign-in";
 import { registerUsageLog } from "../utils/usage-log";
+import { createUsageLogDb } from "../utils/usage-log/db";
 
 export default defineBackground(() => {
+  // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch((error) => {
+    console.error("ポップアップの起動設定に失敗しました。", error);
+  });
+
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
       console.error("Tab Tidy の保存領域を初期化できませんでした。", error);
@@ -32,6 +39,12 @@ export default defineBackground(() => {
   });
 
   registerUsageLog(browser);
+
+  // Webアプリの設定ページから、おすすめプリセットの取得・非表示を受け付ける
+  const usageLogDb = createUsageLogDb();
+  browser.runtime.onMessageExternal.addListener((message: unknown, sender) =>
+    handleExternalMessage(message, sender, usageLogDb),
+  );
 });
 
 async function initializeStorage() {
@@ -58,23 +71,29 @@ export async function handleOpenPreset(message: unknown): Promise<OpenPresetResu
 
   try {
     const { windowId } = await openPresetInNewWindow(browser, parsed.data);
+
     // 応答（return）を先に返すため、フォーカス移動は待たずに別チェーンで実行する
     void Promise.resolve().then(() =>
       browser.windows.update(windowId, { focused: true }).catch((error: unknown) => {
         console.error("新しいウィンドウにフォーカスできませんでした。", error);
       }),
     );
+
     return { ok: true };
   } catch (error) {
     console.error("プリセットを開けませんでした。", error);
-    return { ok: false, error: "プリセットを開けませんでした。もう一度お試しください。" };
+    return {
+      ok: false,
+      error: "プリセットを開けませんでした。もう一度お試しください。",
+    };
   }
 }
 
-// supabase.ts は環境変数が無いと import 時に失敗するため、ログイン時まで読み込みを遅らせる
+// Supabaseクライアントはログイン時まで読み込まない。環境変数が無い場合は
+// requireSupabase() が投げ、runSignIn で failed として返る
 async function defaultSignInApi(): Promise<SignInApi> {
-  const { supabase } = await import("../utils/supabase");
-  return { identity: browser.identity, auth: supabase.auth };
+  const { requireSupabase } = await import("../utils/supabase");
+  return { identity: browser.identity, auth: requireSupabase().auth };
 }
 
 // ログインボタンの連打やポップアップの開き直しで認証ウィンドウが複数開かないよう、進行中の処理を共有する

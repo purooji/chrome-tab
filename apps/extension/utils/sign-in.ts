@@ -2,8 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { browser } from "wxt/browser";
 import { z } from "zod";
 
-// このファイルは supabase.ts を import しない（Backgroundから静的に読み込んでも
-// 環境変数チェックが走らないようにするため。Supabaseクライアントは呼び出し側が渡す）。
+// このファイルは supabase.ts を import しない（テストでモックできるよう、
+// Supabaseクライアントは呼び出し側が渡す）。
 
 export const signInMessageSchema = z.object({
   type: z.literal("sign-in"),

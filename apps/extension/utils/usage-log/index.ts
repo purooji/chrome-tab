@@ -77,9 +77,11 @@ export function registerUsageLog(
   });
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === "update") {
-      // 拡張機能の更新では storage.session が消えるが、ブラウザは再起動していない。
-      // 既存の記録を前回のブラウザセッションのものとみなさないよう、起動時刻を最古にしておく
+    if (reason === "install" || reason === "update") {
+      // インストール・更新ではブラウザは再起動していない（更新では storage.session も消える）。
+      // 起動時刻が未設定のままだと、最初のイベントの時刻が起動時刻になり、直後の突き合わせで
+      // snapshot として取り込んだ記録が「前回のブラウザセッションのもの」扱いになって
+      // 更新されなくなるため、起動時刻を最古にしておく
       enqueue(() => browser.storage.session.set({ [BROWSER_STARTED_AT_STORAGE_KEY]: 0 }));
     }
     enqueue(async () => recorder.syncOpenTabs(await browser.tabs.query({}), "installed"));
@@ -115,7 +117,7 @@ function createDefaultRecorder(browser: BrowserApi): UsageLogRecorder {
     now: () => Date.now(),
     createId: () => crypto.randomUUID(),
     // storage.session はブラウザの再起動で消えるため、値が無ければ今回のブラウザセッションの
-    // 最初の記録とみなして今の時刻を保存する（拡張機能の更新時は onInstalled で 0 にする）。
+    // 最初の記録とみなして今の時刻を保存する（拡張機能のインストール・更新時は onInstalled で 0 にする）。
     // 記録処理は直列化されているので、同時に初期化されることはない。
     getBrowserStartedAt: async () => {
       const stored = await browser.storage.session.get(BROWSER_STARTED_AT_STORAGE_KEY);

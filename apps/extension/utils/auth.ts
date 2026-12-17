@@ -1,5 +1,5 @@
-import { supabase } from "./supabase";
+import { requireSupabase } from "./supabase";
 
 export async function signOut() {
-  await supabase.auth.signOut();
+  await requireSupabase().auth.signOut();
 }

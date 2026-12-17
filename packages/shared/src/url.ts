@@ -1,6 +1,6 @@
 // URLの正規化とグルーピング。拡張機能の重複タブ検出（#6）・類似タブ判定（#7）・利用ログ（#42）で共用する。
 
-/** 重複判定用に HTTP(S) URL のハッシュ、utm_*、パス末尾のスラッシュを取り除く。 */
+/** 重複判定用に HTTP(S) URL のutm_* とパス末尾のスラッシュを取り除き、ハッシュは保持する。 */
 export function normalizeUrl(url: string): string {
   let parsed: URL;
   try {
@@ -24,10 +24,11 @@ export function normalizeUrl(url: string): string {
     })
     .join("&");
 
+  const hash = parsed.hash;
   parsed.hash = "";
   parsed.search = "";
   const address = parsed.href.replace(/\/+$/, "");
-  return query ? `${address}?${query}` : address;
+  return `${address}${query ? `?${query}` : ""}${hash}`;
 }
 
 /**
