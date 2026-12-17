@@ -1,7 +1,6 @@
-/** 1件のプリセットの編集中の状態。保存前（新規作成直後）はidがnull */
-export type PresetDraft = {
-  localId: string;
-  id: string | null;
+/** 画面に出しているプリセット（保存済みのもの） */
+export type Preset = {
+  id: string;
   name: string;
   urls: string[];
 };
