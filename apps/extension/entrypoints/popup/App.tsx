@@ -19,6 +19,7 @@ import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
 import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
+import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
@@ -29,7 +30,7 @@ import {
   type ReviewKind,
   type TabReview,
 } from "../../utils/tab-review";
-import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
+import { findUnusedTabs } from "../../utils/unused-tabs";
 import { settingsPageUrl } from "../../utils/web-app-origins";
 import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
@@ -51,6 +52,8 @@ type TabSummary = {
   canSort: boolean;
   duplicateCount: number;
   unusedCount: number;
+  /** 一般設定の「見ていないタブ」とみなす日数 */
+  unusedDays: number;
   tabCount: number;
 };
 
@@ -134,11 +137,12 @@ export default function App() {
 
   const refreshSummary = useCallback(async () => {
     try {
-      const tabs = await currentWindowTabs();
+      const [tabs, { unusedTabDays }] = await Promise.all([currentWindowTabs(), loadSettings()]);
       setSummary({
         canSort: needsSimilarTabSort(tabs),
         duplicateCount: countDuplicateCandidates(tabs),
-        unusedCount: findUnusedTabs(tabs, Date.now()).length,
+        unusedCount: findUnusedTabs(tabs, Date.now(), unusedTabDays).length,
+        unusedDays: unusedTabDays,
         tabCount: tabs.length,
       });
     } catch (error) {
@@ -269,9 +273,11 @@ export default function App() {
     setActionMessage(`${noun}を確認中…`);
     try {
       const now = Date.now();
-      const candidates = await findReviewCandidates(browser, kind, now);
+      // 一般設定で変えたばかりかもしれないので、日数は押したときに読み直す
+      const { unusedTabDays } = await loadSettings();
+      const candidates = await findReviewCandidates(browser, kind, now, unusedTabDays);
       setReviewedAt(now);
-      setReview(candidates.length ? { kind, candidates } : null);
+      setReview(candidates.length ? { kind, candidates, unusedDays: unusedTabDays } : null);
       setSelectedIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {
@@ -401,7 +407,7 @@ export default function App() {
             summary === null
               ? "確認しています"
               : unusedCount
-                ? `${DEFAULT_UNUSED_TAB_DAYS}日以上 ${unusedCount}件`
+                ? `${summary.unusedDays}日以上 ${unusedCount}件`
                 : "未使用なし"
           }
           done={summary !== null && unusedCount === 0 && review?.kind !== "unused"}

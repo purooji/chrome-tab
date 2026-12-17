@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dismissPresetSuggestion, fetchPresetSuggestions } from "./extension";
+import {
+  dismissPresetSuggestion,
+  fetchExtensionSettings,
+  fetchPresetSuggestions,
+  updateExtensionSettings,
+} from "./extension";
 
 const suggestion = {
   id: "a.example b.example",
@@ -78,5 +83,41 @@ describe("dismissPresetSuggestion", () => {
 
   it("拡張機能に接続できなければ失敗する", async () => {
     await expect(dismissPresetSuggestion(suggestion.id)).rejects.toThrow("接続できませんでした");
+  });
+});
+
+describe("fetchExtensionSettings", () => {
+  it("拡張機能に保存されている設定を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 14 } }));
+    await expect(fetchExtensionSettings()).resolves.toEqual({ unusedTabDays: 14 });
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-settings" });
+  });
+
+  it("拡張機能が入っていないときは null", async () => {
+    await expect(fetchExtensionSettings()).resolves.toBeNull();
+  });
+
+  it("応答の形式が不正なら失敗する", async () => {
+    stubRuntime(() => ({ ok: true, settings: { unusedTabDays: "7" } }));
+    await expect(fetchExtensionSettings()).rejects.toThrow("形式が不正");
+  });
+});
+
+describe("updateExtensionSettings", () => {
+  it("変える項目を送り、保存後の設定を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 3 } }));
+    await expect(updateExtensionSettings({ unusedTabDays: 3 })).resolves.toEqual({
+      unusedTabDays: 3,
+    });
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
+      type: "update-settings",
+      settings: { unusedTabDays: 3 },
+    });
+  });
+
+  it("拡張機能に接続できなければ失敗する", async () => {
+    await expect(updateExtensionSettings({ unusedTabDays: 3 })).rejects.toThrow(
+      "接続できませんでした",
+    );
   });
 });

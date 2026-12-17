@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getSettingsRequestSchema, updateSettingsRequestSchema } from "./settings";
 
 // プリセット提案（#43）と、Webアプリ ↔ 拡張機能のメッセージ（#44）。
 // 利用ログは拡張機能のIndexedDBにしか無いため、Webアプリの設定ページは
@@ -34,9 +35,12 @@ export const dismissPresetSuggestionRequestSchema = z.object({
   id: z.string().min(1),
 });
 
+/** Webアプリから拡張機能へのメッセージ（おすすめプリセット・一般設定） */
 export const externalRequestSchema = z.discriminatedUnion("type", [
   getPresetSuggestionsRequestSchema,
   dismissPresetSuggestionRequestSchema,
+  getSettingsRequestSchema,
+  updateSettingsRequestSchema,
 ]);
 
 export type GetPresetSuggestionsRequest = z.infer<typeof getPresetSuggestionsRequestSchema>;

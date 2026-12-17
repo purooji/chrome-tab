@@ -3,6 +3,7 @@ import { ComingSoon } from "./components/layout/ComingSoon";
 import { PageHeader } from "./components/layout/PageHeader";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { type PageId, useCurrentPage } from "./hooks/useCurrentPage";
+import { GeneralSettingsPage } from "./pages/GeneralSettingsPage";
 import { OrganizePage } from "./pages/OrganizePage";
 import { PresetsOrderPage } from "./pages/PresetsOrderPage";
 import { PresetsPage } from "./pages/PresetsPage";
@@ -29,7 +30,7 @@ const pages: Record<PageId, Page> = {
     hasOwnHeader: true,
   },
   "organize/unused": { title: "タブの整理", Content: OrganizeUnusedPage, hasOwnHeader: true },
-  settings: { title: "一般設定", Content: ComingSoon },
+  settings: { title: "一般設定", Content: GeneralSettingsPage },
   help: { title: "使い方", Content: ComingSoon },
 };
 
