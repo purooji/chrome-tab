@@ -11,6 +11,7 @@ import {
   signInMessageSchema,
   signInWithGoogle,
 } from "../utils/sign-in";
+import { registerUsageLog } from "../utils/usage-log";
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() =>
@@ -29,6 +30,8 @@ export default defineBackground(() => {
         return undefined;
     }
   });
+
+  registerUsageLog(browser);
 });
 
 async function initializeStorage() {
