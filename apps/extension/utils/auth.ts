@@ -1,12 +1,11 @@
 import { browser } from "wxt/browser";
-import { requireSupabase } from "./supabase";
+import { supabase } from "./supabase";
 
 // 拡張機能単体でGoogleログインを行う（Webサイト側のセッションとは独立）。
 // Supabaseからの最終リダイレクト先は browser.identity.getRedirectURL() が返す
 // https://<拡張機能ID>.chromiumapp.org/ で、これをあらかじめ
 // supabase/config.toml の additional_redirect_urls に登録しておく必要がある。
 export async function signInWithGoogle() {
-  const supabase = requireSupabase();
   const redirectTo = browser.identity.getRedirectURL();
 
   const { data, error } = await supabase.auth.signInWithOAuth({
@@ -42,5 +41,5 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
-  await requireSupabase().auth.signOut();
+  await supabase.auth.signOut();
 }

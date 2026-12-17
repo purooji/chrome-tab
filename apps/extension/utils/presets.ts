@@ -1,26 +1,8 @@
-import { requireSupabase } from "./supabase";
+import { type PresetSummary, presetSummarySchema } from "@tab-tidy/shared";
+import { supabase } from "./supabase";
 
-export type PresetRow = {
-  id: string;
-  name: string;
-  urls: string[];
-};
-
-function isPresetRow(value: unknown): value is PresetRow {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const row = value as Record<string, unknown>;
-  return (
-    typeof row.id === "string" &&
-    typeof row.name === "string" &&
-    Array.isArray(row.urls) &&
-    row.urls.every((url) => typeof url === "string")
-  );
-}
-
-export async function fetchPresets(): Promise<PresetRow[]> {
-  const { data, error } = await requireSupabase()
+export async function fetchPresets(): Promise<PresetSummary[]> {
+  const { data, error } = await supabase
     .from("presets")
     .select("id, name, urls")
     .order("created_at", { ascending: true });
@@ -29,5 +11,12 @@ export async function fetchPresets(): Promise<PresetRow[]> {
     throw error;
   }
 
-  return (data ?? []).filter(isPresetRow);
+  return (data ?? []).flatMap((row: unknown) => {
+    const parsed = presetSummarySchema.safeParse(row);
+    if (!parsed.success) {
+      console.warn("形式が不正なプリセットを除外しました。", parsed.error);
+      return [];
+    }
+    return [parsed.data];
+  });
 }

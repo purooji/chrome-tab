@@ -4,6 +4,10 @@ import { browser } from "wxt/browser";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+if (!url || !anonKey) {
+  throw new Error("VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY が設定されていません（.env を確認）");
+}
+
 // popupは閉じるたびにDOMが破棄されるため、localStorageではなくchrome.storage.localに
 // セッションを保存する（background/popup/sidepanel等どこからでも同じセッションを読める）
 const chromeStorageAdapter = {
@@ -19,24 +23,12 @@ const chromeStorageAdapter = {
   },
 };
 
-export const supabase =
-  url && anonKey
-    ? createClient(url, anonKey, {
-        auth: {
-          storage: chromeStorageAdapter,
-          autoRefreshToken: true,
-          persistSession: true,
-          detectSessionInUrl: false,
-          flowType: "pkce",
-        },
-      })
-    : undefined;
-
-export function requireSupabase() {
-  if (!supabase) {
-    throw new Error(
-      "VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY が設定されていません（.env を確認）",
-    );
-  }
-  return supabase;
-}
+export const supabase = createClient(url, anonKey, {
+  auth: {
+    storage: chromeStorageAdapter,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    flowType: "pkce",
+  },
+});

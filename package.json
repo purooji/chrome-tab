@@ -7,13 +7,15 @@
   },
   "scripts": {
     "dev": "pnpm --filter ./apps/extension dev",
-    "build": "pnpm --filter ./apps/extension build",
+    "dev:web": "pnpm --filter ./apps/web dev",
+    "build": "pnpm -r --if-present run build",
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome check .",
     "format": "biome format --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11"
+    "@biomejs/biome": "2.6.11",
+    "supabase": "^3.6.0"
   }
 }
