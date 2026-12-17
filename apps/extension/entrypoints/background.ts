@@ -4,6 +4,7 @@ import {
   openPresetInNewWindow,
   openPresetMessageSchema,
 } from "../utils/open-preset";
+import { registerUsageLog } from "../utils/usage-log";
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() =>
@@ -18,6 +19,8 @@ export default defineBackground(() => {
     }
     return handleOpenPreset(message);
   });
+
+  registerUsageLog(browser);
 });
 
 async function initializeStorage() {
