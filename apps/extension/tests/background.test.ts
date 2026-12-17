@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import background from "../entrypoints/background";
 
 describe("プリセットの初期化", () => {
   beforeEach(() => {
     fakeBrowser.reset();
+    // fake-browser は tabs.onReplaced を実装していないため、登録だけ受け付ける
+    vi.spyOn(fakeBrowser.tabs.onReplaced, "addListener").mockImplementation(() => {});
     background.main();
   });
 
