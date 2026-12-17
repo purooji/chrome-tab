@@ -142,3 +142,10 @@ export const tabGroups: TabGroup[] = [
     ],
   },
 ];
+
+/** サイドバーの件数バッジ用の仮の値（実際のタブの数とつなぐまでの仮置き） */
+export const tabCounts = {
+  open: 12,
+  duplicates: 3,
+  unused: 5,
+};

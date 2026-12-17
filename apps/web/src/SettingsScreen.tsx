@@ -1,29 +1,25 @@
 import type { ComponentType } from "react";
+import { ComingSoon } from "./components/layout/ComingSoon";
+import { PageHeader } from "./components/layout/PageHeader";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { type PageId, useCurrentPage } from "./hooks/useCurrentPage";
 import { OrganizePage } from "./pages/OrganizePage";
 import { PresetsPage } from "./pages/PresetsPage";
 
 type Page = {
-  breadcrumb: string;
   title: string;
-  description: string;
   Content: ComponentType;
 };
 
+// まだ作っていないページは ComingSoon を表示する（ページごとのissueで作り替える）
 const pages: Record<PageId, Page> = {
-  presets: {
-    breadcrumb: "プリセット",
-    title: "タブプリセット",
-    description: "よく使うタブをまとめて、必要なときにワンクリックで開けます。",
-    Content: PresetsPage,
-  },
-  organize: {
-    breadcrumb: "タブの整理",
-    title: "タブの整理",
-    description: "実行前に対象をプレビュー。確認してから整理できます。",
-    Content: OrganizePage,
-  },
+  presets: { title: "プリセット", Content: PresetsPage },
+  "presets/order": { title: "プリセットの並び順", Content: ComingSoon },
+  "organize/open": { title: "タブの整理", Content: OrganizePage },
+  "organize/duplicates": { title: "タブの整理", Content: ComingSoon },
+  "organize/unused": { title: "タブの整理", Content: ComingSoon },
+  settings: { title: "一般設定", Content: ComingSoon },
+  help: { title: "使い方", Content: ComingSoon },
 };
 
 type SettingsScreenProps = {
@@ -34,16 +30,19 @@ type SettingsScreenProps = {
 /** ログイン後の画面。URLに合わせて表示するページを切り替える */
 export function SettingsScreen({ errorMessage, onLogout }: SettingsScreenProps) {
   const currentPage = useCurrentPage();
-  const { Content, ...heading } = pages[currentPage];
+  const { title, Content } = pages[currentPage];
 
   return (
-    <SettingsLayout currentPage={currentPage} onLogout={onLogout} {...heading}>
+    <SettingsLayout currentPage={currentPage} onLogout={onLogout}>
       {errorMessage ? (
-        <p role="alert" className="mb-4 text-sm text-red-600">
+        <p role="alert" className="mb-4 text-sm text-danger">
           {errorMessage}
         </p>
       ) : null}
-      <Content />
+      <PageHeader title={title} />
+      <div className="mt-5">
+        <Content />
+      </div>
     </SettingsLayout>
   );
 }
