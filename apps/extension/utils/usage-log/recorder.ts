@@ -4,12 +4,22 @@ import { resolveSession, type SessionState } from "./session";
 
 export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
+/**
+ * ブラウザ起動直後にこの時間内に開かれたタブは、前回のタブの復元とみなして snapshot として記録する。
+ * 復元されたタブの tabs.onCreated は runtime.onStartup より先に届くことがあり、
+ * opened として記録すると「一緒に開いたタブ」の偽データになるため。
+ */
+export const STARTUP_RESTORE_MS = 15 * 1000;
+
+export type SyncReason = "startup" | "installed";
+
 export type TabSnapshot = {
   id?: number;
   windowId?: number;
   url?: string;
   title?: string;
   active?: boolean;
+  incognito?: boolean;
 };
 
 export type RecorderDeps = {
@@ -18,6 +28,8 @@ export type RecorderDeps = {
   saveSessions: (state: SessionState) => Promise<void>;
   now: () => number;
   createId: () => string;
+  /** 今回のブラウザセッションが始まった時刻（storage.session に保存。再起動でリセットされる） */
+  getBrowserStartedAt: () => Promise<number>;
 };
 
 type PageInfo = { url: string; domain: string; groupKey: string };
@@ -34,17 +46,25 @@ function toPageInfo(rawUrl: string | undefined): PageInfo | null {
   return { url, domain: new URL(url).hostname, groupKey };
 }
 
-async function findOpenEvent(db: UsageLogDb, tabId: number): Promise<TabEvent | undefined> {
-  const events = await db.tabEvents
-    .where("tabId")
-    .equals(tabId)
-    .filter((event) => event.closedAt === null)
-    .sortBy("openedAt");
-  return events.at(-1);
-}
-
 export function createRecorder(deps: RecorderDeps) {
   const { db } = deps;
+
+  /**
+   * そのタブの開いている記録。前回のブラウザセッションの記録は、再起動後に同じタブIDが
+   * 振り直されることがあるため対象外にする（onStartup の突き合わせで閉じる）。
+   */
+  async function findOpenEvent(
+    tabId: number,
+    browserStartedAt?: number,
+  ): Promise<TabEvent | undefined> {
+    const startedAt = browserStartedAt ?? (await deps.getBrowserStartedAt());
+    const events = await db.tabEvents
+      .where("tabId")
+      .equals(tabId)
+      .filter((event) => event.closedAt === null && event.openedAt >= startedAt)
+      .sortBy("openedAt");
+    return events.at(-1);
+  }
 
   async function nextSessionId(windowId: number, at: number): Promise<string> {
     const { sessionId, state } = resolveSession(
@@ -81,16 +101,19 @@ export function createRecorder(deps: RecorderDeps) {
    * タブのURLが確定・変化したとき（onCreated / onUpdated）に呼ぶ。
    * - 同じURL：何もしない
    * - 同じgroupKey内の移動：同じレコードのURLを更新（SPAの細かな遷移でレコードを増やさない）
-   * - 別のgroupKeyへ移動：前のレコードを閉じて新しく開く
+   * - 別のgroupKeyへ移動：前のレコードを閉じて新しく開く。同じタブで続けた作業なので、
+   *   sessionId と source は前のレコードから引き継ぎ、ウィンドウのセッションは延ばさない
    * - http/https以外へ移動：前のレコードを閉じる
+   * - シークレットウィンドウのタブ：記録しない
    */
   async function recordUrl(tab: TabSnapshot): Promise<void> {
-    if (tab.id === undefined || tab.windowId === undefined) {
+    if (tab.id === undefined || tab.windowId === undefined || tab.incognito) {
       return;
     }
     const at = deps.now();
+    const browserStartedAt = await deps.getBrowserStartedAt();
     const page = toPageInfo(tab.url);
-    const open = await findOpenEvent(db, tab.id);
+    const open = await findOpenEvent(tab.id, browserStartedAt);
 
     if (open && page && open.groupKey === page.groupKey) {
       if (open.url !== page.url) {
@@ -101,28 +124,35 @@ export function createRecorder(deps: RecorderDeps) {
     if (open) {
       await db.tabEvents.update(open.id, { closedAt: at });
     }
-    if (page) {
-      const sessionId = await nextSessionId(tab.windowId, at);
-      await addEvent({ ...tab, id: tab.id, windowId: tab.windowId }, page, "opened", sessionId, at);
+    if (!page) {
+      return;
+    }
+    const target = { ...tab, id: tab.id, windowId: tab.windowId };
+    if (open) {
+      await addEvent(target, page, open.source, open.sessionId, at);
+    } else if (at - browserStartedAt <= STARTUP_RESTORE_MS) {
+      await addEvent(target, page, "snapshot", deps.createId(), at);
+    } else {
+      await addEvent(target, page, "opened", await nextSessionId(tab.windowId, at), at);
     }
   }
 
   async function recordTitle(tabId: number, title: string): Promise<void> {
-    const open = await findOpenEvent(db, tabId);
+    const open = await findOpenEvent(tabId);
     if (open && open.title !== title) {
       await db.tabEvents.update(open.id, { title });
     }
   }
 
   async function recordActivated(tabId: number): Promise<void> {
-    const open = await findOpenEvent(db, tabId);
+    const open = await findOpenEvent(tabId);
     if (open) {
       await db.tabEvents.update(open.id, { lastActivatedAt: deps.now() });
     }
   }
 
   async function recordClosed(tabId: number): Promise<void> {
-    const open = await findOpenEvent(db, tabId);
+    const open = await findOpenEvent(tabId);
     if (open) {
       await db.tabEvents.update(open.id, { closedAt: deps.now() });
     }
@@ -130,7 +160,7 @@ export function createRecorder(deps: RecorderDeps) {
 
   /** プリレンダー等でタブIDが差し替わったとき（tabs.onReplaced） */
   async function recordReplaced(addedTabId: number, removedTabId: number): Promise<void> {
-    const open = await findOpenEvent(db, removedTabId);
+    const open = await findOpenEvent(removedTabId);
     if (open) {
       await db.tabEvents.update(open.id, { tabId: addedTabId });
     }
@@ -138,19 +168,23 @@ export function createRecorder(deps: RecorderDeps) {
 
   /**
    * 記録と実際のタブを突き合わせる。
-   * - ブラウザ起動時（closeAllOpen=true）：前回のタブIDは無効なので、開いたままの記録をすべて閉じる
-   * - インストール・更新時：今は存在しないタブの記録だけ閉じる
+   * - 今は存在しないタブの記録は閉じる
+   * - ブラウザ起動時（startup）：前回のブラウザセッションで開かれた記録はタブIDが無効なので、
+   *   同じIDのタブがあってもすべて閉じる。今回のセッションで先に記録された（onStartup より先に
+   *   onCreated が届いた）タブは記録を続け、二重に取り込まない
    * 閉じた正確な時刻は分からないため、最後に確認できた時刻（lastActivatedAt ?? openedAt）を使う。
    * その後、まだ記録のない開いているタブを snapshot として取り込む。
    */
-  async function syncOpenTabs(tabs: readonly TabSnapshot[], closeAllOpen: boolean): Promise<void> {
+  async function syncOpenTabs(tabs: readonly TabSnapshot[], reason: SyncReason): Promise<void> {
     const at = deps.now();
+    const browserStartedAt = reason === "startup" ? await deps.getBrowserStartedAt() : null;
     const liveTabIds = new Set(tabs.map((tab) => tab.id));
     const openEvents = await db.tabEvents.filter((event) => event.closedAt === null).toArray();
     const trackedTabIds = new Set<number>();
 
     for (const event of openEvents) {
-      if (closeAllOpen || !liveTabIds.has(event.tabId)) {
+      const fromPreviousBrowser = browserStartedAt !== null && event.openedAt < browserStartedAt;
+      if (fromPreviousBrowser || !liveTabIds.has(event.tabId)) {
         await db.tabEvents.update(event.id, {
           closedAt: event.lastActivatedAt ?? event.openedAt,
         });
@@ -161,7 +195,12 @@ export function createRecorder(deps: RecorderDeps) {
 
     const sessionIds = new Map<number, string>();
     for (const tab of tabs) {
-      if (tab.id === undefined || tab.windowId === undefined || trackedTabIds.has(tab.id)) {
+      if (
+        tab.id === undefined ||
+        tab.windowId === undefined ||
+        tab.incognito ||
+        trackedTabIds.has(tab.id)
+      ) {
         continue;
       }
       const page = toPageInfo(tab.url);

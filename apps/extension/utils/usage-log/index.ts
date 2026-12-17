@@ -6,6 +6,7 @@ import type { SessionState } from "./session";
 export const CLEANUP_ALARM_NAME = "usage-log-cleanup";
 const CLEANUP_PERIOD_MINUTES = 24 * 60;
 const SESSIONS_STORAGE_KEY = "usageLogSessions";
+const BROWSER_STARTED_AT_STORAGE_KEY = "usageLogBrowserStartedAt";
 
 type BrowserApi = typeof wxtBrowser;
 
@@ -71,12 +72,17 @@ export function registerUsageLog(
   });
 
   browser.runtime.onStartup.addListener(() => {
-    enqueue(async () => recorder.syncOpenTabs(await browser.tabs.query({}), true));
+    enqueue(async () => recorder.syncOpenTabs(await browser.tabs.query({}), "startup"));
     enqueue(() => ensureCleanupAlarm(browser));
   });
 
-  browser.runtime.onInstalled.addListener(() => {
-    enqueue(async () => recorder.syncOpenTabs(await browser.tabs.query({}), false));
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === "update") {
+      // 拡張機能の更新では storage.session が消えるが、ブラウザは再起動していない。
+      // 既存の記録を前回のブラウザセッションのものとみなさないよう、起動時刻を最古にしておく
+      enqueue(() => browser.storage.session.set({ [BROWSER_STARTED_AT_STORAGE_KEY]: 0 }));
+    }
+    enqueue(async () => recorder.syncOpenTabs(await browser.tabs.query({}), "installed"));
     enqueue(() => ensureCleanupAlarm(browser));
   });
 
@@ -108,5 +114,18 @@ function createDefaultRecorder(browser: BrowserApi): UsageLogRecorder {
     saveSessions: (state) => browser.storage.session.set({ [SESSIONS_STORAGE_KEY]: state }),
     now: () => Date.now(),
     createId: () => crypto.randomUUID(),
+    // storage.session はブラウザの再起動で消えるため、値が無ければ今回のブラウザセッションの
+    // 最初の記録とみなして今の時刻を保存する（拡張機能の更新時は onInstalled で 0 にする）。
+    // 記録処理は直列化されているので、同時に初期化されることはない。
+    getBrowserStartedAt: async () => {
+      const stored = await browser.storage.session.get(BROWSER_STARTED_AT_STORAGE_KEY);
+      const startedAt = stored[BROWSER_STARTED_AT_STORAGE_KEY];
+      if (typeof startedAt === "number") {
+        return startedAt;
+      }
+      const now = Date.now();
+      await browser.storage.session.set({ [BROWSER_STARTED_AT_STORAGE_KEY]: now });
+      return now;
+    },
   });
 }

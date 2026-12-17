@@ -1,16 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUsageLogDb, type UsageLogDb } from "../utils/usage-log/db";
-import { createRecorder, RETENTION_MS, type UsageLogRecorder } from "../utils/usage-log/recorder";
+import {
+  createRecorder,
+  RETENTION_MS,
+  STARTUP_RESTORE_MS,
+  type UsageLogRecorder,
+} from "../utils/usage-log/recorder";
 import { SESSION_GAP_MS, type SessionState } from "../utils/usage-log/session";
 
 let db: UsageLogDb;
 let recorder: UsageLogRecorder;
 let clock: number;
+let browserStartedAt: number;
 let dbCount = 0;
 
 beforeEach(() => {
   db = createUsageLogDb(`test-usage-log-${++dbCount}`);
-  clock = 1_000_000;
+  clock = 10_000_000;
+  // 既定では起動直後の復元扱いにならないよう、ブラウザは1時間前に起動したことにする
+  browserStartedAt = clock - 60 * 60 * 1000;
   let sessions: SessionState = {};
   let idCount = 0;
   recorder = createRecorder({
@@ -21,6 +29,7 @@ beforeEach(() => {
     },
     now: () => clock,
     createId: () => `session-${++idCount}`,
+    getBrowserStartedAt: async () => browserStartedAt,
   });
 });
 
@@ -95,6 +104,38 @@ describe("recordUrl", () => {
     expect(events[0]?.closedAt).toBe(clock);
   });
 
+  it("同じタブで別のgroupKeyへ移動したら、セッションを引き継ぎ、ウィンドウのセッションは延ばさない", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://a.example" });
+    clock += SESSION_GAP_MS - 1000;
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://b.example" });
+    clock += SESSION_GAP_MS - 1000;
+    // 最後に「新しいタブを開いた」のは5分以上前なので、別セッションになる
+    await recorder.recordUrl({ id: 2, windowId: 10, url: "https://c.example" });
+
+    expect((await all()).map(({ sessionId, source }) => [sessionId, source])).toEqual([
+      ["session-1", "opened"],
+      ["session-1", "opened"],
+      ["session-2", "opened"],
+    ]);
+  });
+
+  it("シークレットウィンドウのタブは記録しない", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://a.example", incognito: true });
+    expect(await all()).toEqual([]);
+  });
+
+  it("ブラウザ起動直後に開かれたタブは復元とみなして snapshot にし、セッションを延ばさない", async () => {
+    browserStartedAt = clock;
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://restored.example" });
+    clock += STARTUP_RESTORE_MS + 1;
+    await recorder.recordUrl({ id: 2, windowId: 10, url: "https://new.example" });
+
+    const [restored, opened] = await all();
+    expect(restored).toMatchObject({ source: "snapshot" });
+    expect(opened).toMatchObject({ source: "opened" });
+    expect(opened?.sessionId).not.toBe(restored?.sessionId);
+  });
+
   it("同じウィンドウで5分以内に開いたタブは同じセッション、超えたら別セッション", async () => {
     await recorder.recordUrl({ id: 1, windowId: 10, url: "https://a.example" });
     clock += SESSION_GAP_MS;
@@ -154,14 +195,17 @@ describe("syncOpenTabs", () => {
     const lastSeen = clock;
     clock += 60_000;
 
+    browserStartedAt = clock;
+
     // 再起動後に偶然同じタブIDが振られても、別のタブとして扱う
     await recorder.syncOpenTabs(
       [
         { id: 1, windowId: 20, url: "https://a.example" },
         { id: 2, windowId: 20, url: "https://b.example" },
         { id: 3, windowId: 20, url: "chrome://newtab/" },
+        { id: 4, windowId: 30, url: "https://secret.example", incognito: true },
       ],
-      true,
+      "startup",
     );
 
     const [old, a, b] = await all();
@@ -171,11 +215,38 @@ describe("syncOpenTabs", () => {
     expect(await db.tabEvents.count()).toBe(3);
   });
 
+  it("onStartup より先に記録された復元タブは閉じず、二重に取り込まない", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://old.example" });
+    clock += 60_000;
+    browserStartedAt = clock;
+    // 復元されたタブの onCreated が onStartup より先に届いた
+    await recorder.recordUrl({ id: 1, windowId: 20, url: "https://restored.example" });
+
+    await recorder.syncOpenTabs(
+      [{ id: 1, windowId: 20, url: "https://restored.example" }],
+      "startup",
+    );
+
+    // 同じタブIDでも、前回のブラウザセッションの記録は今のタブとして扱わない
+    clock += 1000;
+    await recorder.recordActivated(1);
+
+    const [old, restored] = await all();
+    expect(old).toMatchObject({ windowId: 10, lastActivatedAt: null });
+    expect(old?.closedAt).not.toBeNull();
+    expect(restored?.lastActivatedAt).toBe(clock);
+    expect(restored).toMatchObject({ source: "snapshot", closedAt: null });
+    expect(await db.tabEvents.count()).toBe(2);
+  });
+
   it("インストール・更新時は存在するタブの記録を続け、消えたタブの記録だけ閉じる", async () => {
     await recorder.recordUrl({ id: 1, windowId: 10, url: "https://keep.example" });
     await recorder.recordUrl({ id: 2, windowId: 10, url: "https://gone.example" });
 
-    await recorder.syncOpenTabs([{ id: 1, windowId: 10, url: "https://keep.example" }], false);
+    await recorder.syncOpenTabs(
+      [{ id: 1, windowId: 10, url: "https://keep.example" }],
+      "installed",
+    );
 
     const [keep, gone] = await all();
     expect(keep?.closedAt).toBeNull();

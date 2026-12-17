@@ -89,14 +89,24 @@ describe("registerUsageLog", () => {
     await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
     await flush();
 
-    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), false);
+    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), "installed");
     expect(await fakeBrowser.alarms.get(CLEANUP_ALARM_NAME)).toBeDefined();
   });
 
-  it("ブラウザ起動時は前回の記録をすべて閉じる", async () => {
+  it("拡張機能の更新では、既存の記録を今回のブラウザセッションのものとして扱う", async () => {
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "update", previousVersion: "0.0.0" });
+    await flush();
+
+    expect(await fakeBrowser.storage.session.get("usageLogBrowserStartedAt")).toEqual({
+      usageLogBrowserStartedAt: 0,
+    });
+    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), "installed");
+  });
+
+  it("ブラウザ起動時は起動時の突き合わせを行う", async () => {
     await fakeBrowser.runtime.onStartup.trigger();
     await flush();
-    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), true);
+    expect(recorder.syncOpenTabs).toHaveBeenCalledWith(expect.any(Array), "startup");
   });
 
   it("削除用のアラームで古いログを消す", async () => {
