@@ -1,8 +1,8 @@
 import { type PresetSummary, presetSummarySchema } from "@tab-tidy/shared";
-import { supabase } from "./supabase";
+import { requireSupabase } from "./supabase";
 
 export async function fetchPresets(): Promise<PresetSummary[]> {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from("presets")
     .select("id, name, urls")
     .order("created_at", { ascending: true });

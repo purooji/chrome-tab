@@ -1,68 +1,223 @@
+import type { Session } from "@supabase/supabase-js";
+import type { PresetSummary } from "@tab-tidy/shared";
+import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
+import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
-import {
-  type OpenPresetResult,
-  openPresetInNewWindow,
-  openPresetMessageSchema,
-} from "../utils/open-preset";
-import { registerUsageLog } from "../utils/usage-log";
+import { signInWithGoogle, signOut } from "../../utils/auth";
+import { findDuplicateTabs } from "../../utils/duplicate-tabs";
+import { requestOpenPreset } from "../../utils/open-preset";
+import { partitionPresetUrls } from "../../utils/preset-urls";
+import { fetchPresets } from "../../utils/presets";
+import { supabase } from "../../utils/supabase";
 
-export default defineBackground(() => {
-  browser.runtime.onInstalled.addListener(() =>
-    initializeStorage().catch((error: unknown) => {
-      console.error("Tab Tidy の保存領域を初期化できませんでした。", error);
-    }),
-  );
+const actions = [
+  { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles },
+  { label: "重複を削除", detail: "重複タブをまとめて閉じる", icon: Copy, closesDuplicates: true },
+  { label: "未使用を削除", detail: "7日以上 5件", icon: Clock },
+];
 
-  browser.runtime.onMessage.addListener((message: unknown) => {
-    if (!isOpenPresetRequest(message)) {
-      return undefined;
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [presetError, setPresetError] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [closingDuplicates, setClosingDuplicates] = useState(false);
+  const [duplicateMessage, setDuplicateMessage] = useState("");
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
     }
-    return handleOpenPreset(message);
-  });
 
-  registerUsageLog(browser);
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
 
-  // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
-  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch((error) => {
-    console.error("ポップアップの起動設定に失敗しました。", error);
-  });
-});
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
 
-async function initializeStorage() {
-  const { presets } = await browser.storage.local.get("presets");
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
-  if (presets === undefined) {
-    await browser.storage.local.set({ presets: [] });
+  useEffect(() => {
+    if (!session) {
+      setPresets([]);
+      return;
+    }
+    setPresetError(null);
+    fetchPresets()
+      .then(setPresets)
+      .catch((error: unknown) => {
+        console.error(error);
+        setPresetError("プリセットを取得できませんでした。");
+      });
+  }, [session]);
+
+  const handleLogin = () => {
+    setAuthError(null);
+    signInWithGoogle().catch((error: unknown) => {
+      console.error(error);
+      setAuthError("ログインに失敗しました。もう一度お試しください。");
+    });
+  };
+
+  const handleOpenPreset = async ({ id, name, urls }: PresetSummary) => {
+    if (openingId !== null) {
+      return;
+    }
+    setOpeningId(id);
+    setPresetError(null);
+    try {
+      const result = await requestOpenPreset({ name, urls });
+      if (result.ok) {
+        window.close();
+        return;
+      }
+      setPresetError(result.error);
+    } catch (error) {
+      console.error(error);
+      setPresetError("プリセットを開けませんでした。もう一度お試しください。");
+    }
+    setOpeningId(null);
+  };
+
+  const handleLogout = () => {
+    setAuthError(null);
+    signOut().catch((error: unknown) => {
+      console.error(error);
+      setAuthError("ログアウトに失敗しました。もう一度お試しください。");
+    });
+  };
+
+  async function closeDuplicates() {
+    if (closingDuplicates) return;
+
+    setClosingDuplicates(true);
+    setDuplicateMessage("重複タブを確認中…");
+    try {
+      const tabs = await browser.tabs.query({ currentWindow: true });
+      const ids = findDuplicateTabs(tabs).flatMap(({ tabs }) =>
+        tabs.filter((tab) => !tab.keep).map((tab) => tab.id),
+      );
+
+      if (ids.length === 0) {
+        setDuplicateMessage("閉じられる重複タブはありません。");
+        return;
+      }
+
+      await browser.tabs.remove(ids);
+      setDuplicateMessage(`${ids.length}件の重複タブを閉じました。`);
+    } catch {
+      setDuplicateMessage("重複タブの削除を完了できませんでした。");
+    } finally {
+      setClosingDuplicates(false);
+    }
   }
-}
 
-function isOpenPresetRequest(message: unknown): boolean {
   return (
-    typeof message === "object" &&
-    message !== null &&
-    (message as { type?: unknown }).type === "open-preset"
+    <main className="popup">
+      <label className="search-box">
+        <Search size={17} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="タイトル・URLで検索"
+          placeholder="タイトル・URLで検索"
+          disabled
+        />
+      </label>
+
+      <div className="actions">
+        {actions.map(({ label, detail, icon: Icon, closesDuplicates }) => (
+          <button
+            type="button"
+            className="action"
+            key={label}
+            disabled={!closesDuplicates || closingDuplicates}
+            onClick={closesDuplicates ? () => void closeDuplicates() : undefined}
+          >
+            <span className="label">
+              <Icon size={15} aria-hidden="true" />
+              {label}
+            </span>
+            <span className="detail">{detail}</span>
+          </button>
+        ))}
+      </div>
+      <p role="status" hidden={!duplicateMessage}>
+        {duplicateMessage}
+      </p>
+
+      <section aria-labelledby="presets-heading">
+        <div className="section-heading">
+          <h1 id="presets-heading">プリセット</h1>
+          {loading ? null : session ? (
+            <button type="button" className="edit-button" onClick={handleLogout}>
+              ログアウト
+            </button>
+          ) : (
+            <button type="button" className="edit-button" onClick={handleLogin}>
+              ログイン
+            </button>
+          )}
+        </div>
+        {authError ? (
+          <p role="alert" className="auth-error">
+            {authError}
+          </p>
+        ) : null}
+        {presetError ? (
+          <p role="alert" className="auth-error">
+            {presetError}
+          </p>
+        ) : null}
+        <div className="presets">
+          {presets.map((preset) => {
+            const { openable, skipped } = partitionPresetUrls(preset.urls);
+            return (
+              <button
+                type="button"
+                className="preset"
+                key={preset.id}
+                disabled={openable.length === 0 || openingId !== null}
+                aria-busy={openingId === preset.id}
+                onClick={() => handleOpenPreset(preset)}
+              >
+                <span className="label">
+                  <Square size={17} aria-hidden="true" />
+                  {preset.name}
+                </span>
+                <span className="detail">
+                  {presetDetail(openingId === preset.id, openable, skipped)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <button type="button" className="open-tabs" disabled>
+        <ArrowUpRight size={18} aria-hidden="true" />
+        <span>開いているタブを詳しく見る</span>
+        <span className="tab-count">12件</span>
+      </button>
+    </main>
   );
 }
 
-// ポップアップはウィンドウのフォーカスが移ると閉じて処理が中断されるため、
-// タブを開いてグループ化するまでをBackgroundで行い、応答を返してからフォーカスを移す。
-export async function handleOpenPreset(message: unknown): Promise<OpenPresetResult> {
-  const parsed = openPresetMessageSchema.safeParse(message);
-  if (!parsed.success) {
-    return { ok: false, error: "プリセットの形式が不正です" };
+function presetDetail(opening: boolean, openable: string[], skipped: string[]): string {
+  if (opening) {
+    return "開いています…";
   }
-
-  try {
-    const { windowId } = await openPresetInNewWindow(browser, parsed.data);
-    // 応答（return）を先に返すため、フォーカス移動は待たずに別チェーンで実行する
-    void Promise.resolve().then(() =>
-      browser.windows.update(windowId, { focused: true }).catch((error: unknown) => {
-        console.error("新しいウィンドウにフォーカスできませんでした。", error);
-      }),
-    );
-    return { ok: true };
-  } catch (error) {
-    console.error("プリセットを開けませんでした。", error);
-    return { ok: false, error: "プリセットを開けませんでした。もう一度お試しください。" };
+  if (openable.length === 0) {
+    return "開けるURLなし";
   }
+  if (skipped.length > 0) {
+    return `${openable.length} tabs（${skipped.length}件除外）`;
+  }
+  return `${openable.length} tabs`;
 }
