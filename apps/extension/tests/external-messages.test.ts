@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { handleExternalMessage } from "../utils/external-messages";
+import { getDismissedSuggestionIds } from "../utils/preset-suggestion-store";
+import { createUsageLogDb, type TabEvent, type UsageLogDb } from "../utils/usage-log/db";
+
+const WEB = { origin: "http://localhost:5173", url: "http://localhost:5173/presets" };
+
+let db: UsageLogDb;
+let dbCount = 0;
+
+beforeEach(async () => {
+  fakeBrowser.reset();
+  db = createUsageLogDb(`test-external-${++dbCount}`);
+  // a.example と b.example を3回一緒に開いた
+  const events: Omit<TabEvent, "id">[] = [];
+  for (let i = 0; i < 3; i++) {
+    for (const host of ["a.example", "b.example"]) {
+      events.push({
+        tabId: 1,
+        windowId: 1,
+        url: `https://${host}`,
+        domain: host,
+        groupKey: host,
+        title: "",
+        openedAt: i * 1000,
+        closedAt: null,
+        lastActivatedAt: null,
+        sessionId: `s-${i}`,
+        source: "opened",
+        openedBy: "tab",
+      });
+    }
+  }
+  await db.tabEvents.bulkAdd(events);
+});
+
+afterEach(async () => {
+  await db.delete();
+});
+
+describe("handleExternalMessage", () => {
+  it("Webアプリからの要求に、計算済みの候補を返す", async () => {
+    const response = await handleExternalMessage(
+      { type: "get-preset-suggestions", existingPresets: [] },
+      WEB,
+      db,
+    );
+    expect(response).toEqual({
+      ok: true,
+      suggestions: [
+        expect.objectContaining({
+          name: "a.example + b.example",
+          urls: ["https://a.example", "https://b.example"],
+          support: 3,
+        }),
+      ],
+    });
+  });
+
+  it("登録済みのプリセットと重なる候補は返さない", async () => {
+    const response = await handleExternalMessage(
+      {
+        type: "get-preset-suggestions",
+        existingPresets: [{ urls: ["https://a.example", "https://b.example"] }],
+      },
+      WEB,
+      db,
+    );
+    expect(response).toEqual({ ok: true, suggestions: [] });
+  });
+
+  it("非表示にした候補は次から返さない", async () => {
+    const id = "a.example b.example";
+    expect(await handleExternalMessage({ type: "dismiss-preset-suggestion", id }, WEB, db)).toEqual(
+      { ok: true },
+    );
+    expect(await getDismissedSuggestionIds()).toEqual([id]);
+
+    const response = await handleExternalMessage(
+      { type: "get-preset-suggestions", existingPresets: [] },
+      WEB,
+      db,
+    );
+    expect(response).toEqual({ ok: true, suggestions: [] });
+  });
+
+  it.each([
+    ["別のサイト", { origin: "https://evil.example", url: "https://evil.example/" }],
+    ["origin も url も無い", {}],
+    ["ポートが違う", { url: "http://localhost:3000/" }],
+  ])("許可していない送信元（%s）には応答しない", (_, sender) => {
+    expect(
+      handleExternalMessage({ type: "get-preset-suggestions", existingPresets: [] }, sender, db),
+    ).toBeUndefined();
+  });
+
+  it("origin が無くても url から判定する", async () => {
+    const response = await handleExternalMessage(
+      { type: "get-preset-suggestions", existingPresets: [] },
+      { url: "http://127.0.0.1:5173/" },
+      db,
+    );
+    expect(response).toMatchObject({ ok: true });
+  });
+
+  it("形式が不正なメッセージにはエラーを返す", async () => {
+    expect(await handleExternalMessage({ type: "unknown" }, WEB, db)).toEqual({
+      ok: false,
+      error: "リクエストの形式が不正です",
+    });
+    expect(
+      await handleExternalMessage({ type: "get-preset-suggestions", limit: 100 }, WEB, db),
+    ).toMatchObject({ ok: false });
+  });
+});

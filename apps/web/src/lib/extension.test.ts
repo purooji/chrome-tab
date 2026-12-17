@@ -1,0 +1,82 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dismissPresetSuggestion, fetchPresetSuggestions } from "./extension";
+
+const suggestion = {
+  id: "a.example b.example",
+  name: "a.example + b.example",
+  groupKeys: ["a.example", "b.example"],
+  urls: ["https://a.example", "https://b.example"],
+  support: 3,
+  lastSeenAt: 1000,
+};
+
+type Runtime = { sendMessage: ReturnType<typeof vi.fn>; lastError?: { message: string } };
+
+/** chrome.runtime.sendMessage を、指定した応答を返すものに差し替える */
+function stubRuntime(respond: (message: unknown) => unknown, lastError?: string): Runtime {
+  const runtime: Runtime = {
+    sendMessage: vi.fn((_id: string, message: unknown, callback: (r: unknown) => void) => {
+      runtime.lastError = lastError ? { message: lastError } : undefined;
+      callback(respond(message));
+    }),
+  };
+  vi.stubGlobal("chrome", { runtime });
+  return runtime;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("fetchPresetSuggestions", () => {
+  it("拡張機能に既存のプリセットを送り、候補を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, suggestions: [suggestion] }));
+
+    await expect(fetchPresetSuggestions([{ urls: ["https://c.example"] }])).resolves.toEqual([
+      suggestion,
+    ]);
+    expect(runtime.sendMessage).toHaveBeenCalledWith(
+      "jddhkadomjaibjoehadkemlcjdignpoj",
+      {
+        type: "get-preset-suggestions",
+        existingPresets: [{ urls: ["https://c.example"] }],
+        limit: 3,
+      },
+      expect.any(Function),
+    );
+  });
+
+  it("chrome.runtime が無い（拡張機能が入っていない・Chrome以外）ときは null", async () => {
+    await expect(fetchPresetSuggestions([])).resolves.toBeNull();
+  });
+
+  it("拡張機能に接続できない（lastError）ときは null", async () => {
+    stubRuntime(() => undefined, "Could not establish connection.");
+    await expect(fetchPresetSuggestions([])).resolves.toBeNull();
+  });
+
+  it("拡張機能がエラーを返したら、そのメッセージで失敗する", async () => {
+    stubRuntime(() => ({ ok: false, error: "おすすめを取得できませんでした" }));
+    await expect(fetchPresetSuggestions([])).rejects.toThrow("おすすめを取得できませんでした");
+  });
+
+  it("応答の形式が不正なら失敗する", async () => {
+    stubRuntime(() => ({ ok: true, suggestions: [{ id: 1 }] }));
+    await expect(fetchPresetSuggestions([])).rejects.toThrow("形式が不正");
+  });
+});
+
+describe("dismissPresetSuggestion", () => {
+  it("非表示にする候補のIDを送る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true }));
+    await dismissPresetSuggestion(suggestion.id);
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
+      type: "dismiss-preset-suggestion",
+      id: suggestion.id,
+    });
+  });
+
+  it("拡張機能に接続できなければ失敗する", async () => {
+    await expect(dismissPresetSuggestion(suggestion.id)).rejects.toThrow("接続できませんでした");
+  });
+});

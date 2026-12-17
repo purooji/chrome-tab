@@ -9,6 +9,7 @@ describe("プリセットの初期化", () => {
     vi.spyOn(fakeBrowser.sidePanel, "setPanelBehavior").mockResolvedValue(undefined);
     // fake-browser は tabs.onReplaced を実装していないため、登録だけ受け付ける
     vi.spyOn(fakeBrowser.tabs.onReplaced, "addListener").mockImplementation(() => {});
+    vi.spyOn(fakeBrowser.runtime.onMessageExternal, "addListener").mockImplementation(() => {});
     background.main();
   });
 
