@@ -7,5 +7,20 @@ export {
   presetRowSchema,
   presetSummarySchema,
 } from "./preset";
+export {
+  type DismissPresetSuggestionRequest,
+  type DismissPresetSuggestionResponse,
+  dismissPresetSuggestionRequestSchema,
+  dismissPresetSuggestionResponseSchema,
+  type ExternalRequest,
+  externalRequestSchema,
+  type GetPresetSuggestionsRequest,
+  type GetPresetSuggestionsResponse,
+  getPresetSuggestionsRequestSchema,
+  getPresetSuggestionsResponseSchema,
+  MAX_PRESET_SUGGESTIONS,
+  type PresetSuggestion,
+  presetSuggestionSchema,
+} from "./preset-suggestion";
 export { createPreset, deletePreset, listPresets, updatePreset } from "./presets-api";
 export { normalizeUrl, toGroupKey } from "./url";

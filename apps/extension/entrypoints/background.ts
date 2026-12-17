@@ -1,10 +1,12 @@
 import { browser } from "wxt/browser";
+import { handleExternalMessage } from "../utils/external-messages";
 import {
   type OpenPresetResult,
   openPresetInNewWindow,
   openPresetMessageSchema,
 } from "../utils/open-preset";
 import { registerUsageLog } from "../utils/usage-log";
+import { createUsageLogDb } from "../utils/usage-log/db";
 
 export default defineBackground(() => {
   // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
@@ -26,6 +28,12 @@ export default defineBackground(() => {
   });
 
   registerUsageLog(browser);
+
+  // Webアプリの設定ページから、おすすめプリセットの取得・非表示を受け付ける
+  const usageLogDb = createUsageLogDb();
+  browser.runtime.onMessageExternal.addListener((message: unknown, sender) =>
+    handleExternalMessage(message, sender, usageLogDb),
+  );
 });
 
 async function initializeStorage() {
