@@ -1,5 +1,7 @@
-/** 何日表示していなければ「未使用」とみなすか（デフォルト） */
-export const DEFAULT_UNUSED_TAB_DAYS = 7;
+import { DEFAULT_UNUSED_TAB_DAYS } from "@tab-tidy/shared";
+
+/** 何日表示していなければ「未使用」とみなすか（はじめの値。一般設定で変えられる） */
+export { DEFAULT_UNUSED_TAB_DAYS };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

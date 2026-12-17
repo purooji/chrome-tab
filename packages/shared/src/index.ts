@@ -31,4 +31,18 @@ export {
   StalePresetOrderError,
   updatePreset,
 } from "./presets-api";
+export {
+  DEFAULT_EXTENSION_SETTINGS,
+  DEFAULT_UNUSED_TAB_DAYS,
+  type ExtensionSettings,
+  extensionSettingsSchema,
+  type GetSettingsRequest,
+  getSettingsRequestSchema,
+  parseExtensionSettings,
+  type SettingsResponse,
+  settingsResponseSchema,
+  UNUSED_TAB_DAY_OPTIONS,
+  type UpdateSettingsRequest,
+  updateSettingsRequestSchema,
+} from "./settings";
 export { normalizeUrl, toGroupKey } from "./url";

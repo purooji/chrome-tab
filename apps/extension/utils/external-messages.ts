@@ -2,8 +2,10 @@ import {
   type DismissPresetSuggestionResponse,
   externalRequestSchema,
   type GetPresetSuggestionsResponse,
+  type SettingsResponse,
 } from "@tab-tidy/shared";
 import { dismissSuggestion, loadPresetSuggestions } from "./preset-suggestion-store";
+import { loadSettings, saveSettings } from "./settings-store";
 import type { UsageLogDb } from "./usage-log/db";
 import { isWebAppOrigin } from "./web-app-origins";
 
@@ -29,7 +31,9 @@ export function handleExternalMessage(
   message: unknown,
   sender: ExternalSender,
   db: UsageLogDb,
-): Promise<GetPresetSuggestionsResponse | DismissPresetSuggestionResponse> | undefined {
+):
+  | Promise<GetPresetSuggestionsResponse | DismissPresetSuggestionResponse | SettingsResponse>
+  | undefined {
   // externally_connectable で絞っているが、念のため送信元を確かめる
   if (!isWebAppOrigin(senderOrigin(sender))) {
     return undefined;
@@ -46,6 +50,17 @@ export function handleExternalMessage(
       (error: unknown) => {
         console.error("プリセットの提案を計算できませんでした。", error);
         return { ok: false as const, error: "おすすめを取得できませんでした" };
+      },
+    );
+  }
+
+  if (request.type === "get-settings" || request.type === "update-settings") {
+    const task = request.type === "get-settings" ? loadSettings() : saveSettings(request.settings);
+    return task.then(
+      (settings) => ({ ok: true as const, settings }),
+      (error: unknown) => {
+        console.error("設定を読み書きできませんでした。", error);
+        return { ok: false as const, error: "設定を保存できませんでした" };
       },
     );
   }
