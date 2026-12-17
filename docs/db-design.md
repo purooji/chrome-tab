@@ -22,7 +22,7 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 | `user_id`    | `uuid`        | FK → `auth.users.id`, NOT NULL  |                            |
 | `name`       | `text`        | NOT NULL                        | 例：「授業用」             |
 | `urls`       | `jsonb`       | NOT NULL, default `'[]'`        | 文字列配列。順序を保持する |
-| `sort_order` | `integer`     | NOT NULL                        | 表示順。下記「表示順」参照 |
+| `sort_order` | `integer`     | NOT NULL, CHECK `>= 0`          | 表示順。下記「表示順」参照 |
 | `created_at` | `timestamptz` | NOT NULL, default `now()`       |                            |
 | `updated_at` | `timestamptz` | NOT NULL, default `now()`       | 更新時にトリガーで更新     |
 
@@ -38,8 +38,10 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 - **作成時**：`sort_order`を指定しなければ、トリガー（`set_preset_sort_order`）がそのユーザーの最大値 + 1 を入れ、末尾に並ぶ
 - **並べ替え**：Postgres関数`reorder_presets(ordered_ids uuid[])`を`rpc`で呼ぶ（`packages/shared`の`reorderPresets`）。渡したIDの順に`0, 1, 2, ...`を振る
   - 1回のリクエスト（1トランザクション）でまとめて更新するので、途中で失敗して順番が壊れることはない
-  - `security invoker`なのでRLSが効き、本人以外のIDが含まれていても更新されない。同じIDが2回含まれていればエラー
-  - 実行できるのはログイン中のユーザー（`authenticated`）だけ
+  - `ordered_ids`は**本人のプリセット全件を重複なく並べたもの**でなければならない。一部だけ・削除済みや他人のIDを含む・新しく追加されたものが足りない場合はエラー（`hint = 'stale'`、クライアントでは`StalePresetOrderError`）にし、何も変えない。一部だけを許すと番号が重複して順番が混ざり、古い一覧での並べ替えにも気づけないため。エラーになったら一覧を取り直す
+  - 比べている間に別のリクエストで変わらないよう、本人の行をロックしてから更新する
+  - `security definer`で動き、`auth.uid()`の行だけを対象にする（`sort_order`列をクライアントに書かせないため。下記）。実行できるのはログイン中のユーザー（`authenticated`）だけ
+- **書き込みの制限**：クライアント（`anon`・`authenticated`）は`sort_order`を直接書けない。列ごとの権限で、作成は`user_id, name, urls`、更新は`name, urls`だけを許している。直接書けると、`integer`の最大値などを入れたときに次の作成で「最大値 + 1」があふれ、そのユーザーがプリセットを作れなくなるため。列を増やしたら、クライアントから書く列の権限も足すこと
 - **番号の隙間**：削除などで隙間ができても詰め直さない（大小関係だけに意味がある）
 - **同時に並べ替えた場合**：後から保存したほうが勝つ
 - **upsertにしなかった理由**：複数行のupsertでは`name`・`urls`も一緒に送る必要があり、別の画面で同時に編集した内容を上書きしたり、削除済みの行を作り直したりする危険があるため
@@ -66,6 +68,8 @@ Supabase Authが管理する。追加の`profiles`テーブルは今のところ
 プリセットの保存先はSupabaseのDBを唯一の正とする（案A）。`storage.sync`へのローカルキャッシュは持たず、拡張機能は常にオンラインでDBから取得する。MVPではシンプルさを優先し、同期タイミングや競合解決（Webとローカルで別々に編集した場合の扱い）という複雑さを避けるための判断で、オフライン対応が必要になったら改めて検討する。
 
 拡張機能からDBへのアクセスは、直接Supabaseクライアントで`presets`テーブルを読む。RLSで保護されるため、Edge Function等の専用APIは挟まない。認証トークンをどう拡張機能に渡すかは`13-website-auth`側の課題として引き続き詰める。
+
+**本番への反映順**：列を追加・変更するマイグレーションは、Web・拡張機能を出す**前に**`supabase db push`で反映する。逆にすると、新しいコードが存在しない列（例：`sort_order`）をselectして一覧が取れなくなる。
 
 マイグレーションは`supabase migration new`で作成し、`supabase/migrations/`にコミットする運用とする。ファイル自体はローカル・本番で共通だが、適用方法が異なる。ローカルは`supabase start`や`supabase db reset`で自動適用されログインは不要。本番は`supabase login`でログインしたうえで`supabase link --project-ref <ref>`してから`supabase db push`で反映する。
 

@@ -5,6 +5,7 @@ import {
   deletePreset,
   listPresets,
   reorderPresets,
+  StalePresetOrderError,
   updatePreset,
 } from "./presets-api";
 
@@ -215,5 +216,68 @@ describe("presetsの並び順（sort_order）", () => {
 
     expect(error?.message).toContain("duplicates");
     expect(await names()).toEqual(["A", "B"]);
+  });
+
+  it("一部のプリセットだけの並びは拒否し、何も変えない", async () => {
+    await clearPresets();
+    const [, , c, d] = await createNamed("A", "B", "C", "D");
+
+    await expect(reorderPresets(client, [d?.id ?? "", c?.id ?? ""])).rejects.toBeInstanceOf(
+      StalePresetOrderError,
+    );
+    expect(await names()).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("古い一覧（削除済み・知らないプリセットを含む）での並べ替えは拒否し、何も変えない", async () => {
+    await clearPresets();
+    const [a, b] = await createNamed("A", "B");
+    const stale = [b?.id ?? "", a?.id ?? ""];
+
+    // 別の端末で追加された
+    const [c] = await createNamed("C");
+    await expect(reorderPresets(client, stale)).rejects.toBeInstanceOf(StalePresetOrderError);
+
+    // 別の端末で削除された
+    await deletePreset(client, a?.id ?? "");
+    await expect(
+      reorderPresets(client, [c?.id ?? "", b?.id ?? "", a?.id ?? ""]),
+    ).rejects.toBeInstanceOf(StalePresetOrderError);
+
+    expect(await names()).toEqual(["B", "C"]);
+  });
+
+  it("プリセットが0件なら、空の並びで呼んでもエラーにならない", async () => {
+    await clearPresets();
+    await expect(reorderPresets(client, [])).resolves.toBeUndefined();
+  });
+
+  it("sort_order は直接書き換えられない（作成・更新どちらも拒否）", async () => {
+    await clearPresets();
+    const [a] = await createNamed("A");
+
+    const { error: updateError } = await client
+      .from("presets")
+      .update({ sort_order: 2147483647 })
+      .eq("id", a?.id ?? "");
+    expect(updateError?.code).toBe("42501");
+
+    const { error: insertError } = await client
+      .from("presets")
+      .insert({ name: "B", urls: ["https://example.com"], sort_order: 2147483647 });
+    expect(insertError?.code).toBe("42501");
+
+    // 書き換えられていないので、続けて作成できる
+    const [b] = await createNamed("B");
+    expect([a?.sort_order, b?.sort_order]).toEqual([0, 1]);
+  });
+
+  it("sort_order に負の値は入らない", async () => {
+    await clearPresets();
+    const [a] = await createNamed("A");
+    const { error } = await admin
+      .from("presets")
+      .update({ sort_order: -1 })
+      .eq("id", a?.id ?? "");
+    expect(error?.code).toBe("23514");
   });
 });

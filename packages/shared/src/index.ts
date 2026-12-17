@@ -28,6 +28,7 @@ export {
   deletePreset,
   listPresets,
   reorderPresets,
+  StalePresetOrderError,
   updatePreset,
 } from "./presets-api";
 export { normalizeUrl, toGroupKey } from "./url";

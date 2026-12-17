@@ -93,10 +93,19 @@ export async function deletePreset(client: SupabaseClient, id: string): Promise<
   }
 }
 
+/** 並べ替えに使った一覧が古い（別の端末で追加・削除された）ときのエラー。一覧を取り直して再試行する */
+export class StalePresetOrderError extends Error {
+  constructor(options?: ErrorOptions) {
+    super("プリセットの一覧が古くなっています。読み込み直してから並べ替えてください", options);
+    this.name = "StalePresetOrderError";
+  }
+}
+
 /**
  * プリセットの並び順をまとめて保存する。orderedIds の順に表示されるようになる。
+ * orderedIds はログイン中のユーザーのプリセット全件の並びでなければならず、
+ * 一部だけ・削除済みのIDを含む・他人のIDを含む場合は StalePresetOrderError になり、何も変わらない。
  * DBの関数 reorder_presets で1トランザクションで更新するので、途中で失敗して順番が壊れることはない。
- * 本人以外のプリセットのIDが含まれていても、RLSにより更新されない。
  */
 export async function reorderPresets(
   client: SupabaseClient,
@@ -104,6 +113,9 @@ export async function reorderPresets(
 ): Promise<void> {
   const parsed = presetOrderSchema.parse(orderedIds);
   const { error } = await client.rpc("reorder_presets", { ordered_ids: parsed });
+  if (error?.hint === "stale") {
+    throw new StalePresetOrderError({ cause: error });
+  }
   if (error) {
     throw error;
   }
