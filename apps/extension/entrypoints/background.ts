@@ -8,11 +8,9 @@ import { registerUsageLog } from "../utils/usage-log";
 
 export default defineBackground(() => {
   // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
-  void browser.sidePanel
-    .setPanelBehavior({ openPanelOnActionClick: false })
-    .catch((error) => {
-      console.error("ポップアップの起動設定に失敗しました。", error);
-    });
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch((error) => {
+    console.error("ポップアップの起動設定に失敗しました。", error);
+  });
 
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
@@ -48,9 +46,7 @@ function isOpenPresetRequest(message: unknown): boolean {
 
 // ポップアップはウィンドウのフォーカスが移ると閉じて処理が中断されるため、
 // タブを開いてグループ化するまでをBackgroundで行い、応答を返してからフォーカスを移す。
-export async function handleOpenPreset(
-  message: unknown,
-): Promise<OpenPresetResult> {
+export async function handleOpenPreset(message: unknown): Promise<OpenPresetResult> {
   const parsed = openPresetMessageSchema.safeParse(message);
   if (!parsed.success) {
     return { ok: false, error: "プリセットの形式が不正です" };
