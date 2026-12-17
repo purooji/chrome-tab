@@ -4,6 +4,7 @@ import { PageHeader } from "./components/layout/PageHeader";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { type PageId, useCurrentPage } from "./hooks/useCurrentPage";
 import { OrganizePage } from "./pages/OrganizePage";
+import { PresetsOrderPage } from "./pages/PresetsOrderPage";
 import { PresetsPage } from "./pages/PresetsPage";
 
 type Page = {
@@ -20,7 +21,7 @@ const OrganizeUnusedPage = () => <OrganizePage view="unused" />;
 
 const pages: Record<PageId, Page> = {
   presets: { title: "プリセット", Content: PresetsPage, hasOwnHeader: true },
-  "presets/order": { title: "プリセットの並び順", Content: ComingSoon },
+  "presets/order": { title: "プリセットの並び順", Content: PresetsOrderPage, hasOwnHeader: true },
   "organize/open": { title: "タブの整理", Content: OrganizeOpenPage, hasOwnHeader: true },
   "organize/duplicates": {
     title: "タブの整理",

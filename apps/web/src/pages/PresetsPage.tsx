@@ -4,6 +4,7 @@ import {
   listPresets,
   type PresetRow,
   type PresetSuggestion,
+  reorderPresets,
   updatePreset,
 } from "@tab-tidy/shared";
 import { Plus } from "lucide-react";
@@ -114,8 +115,17 @@ export function PresetsPage() {
   const addPreset = async (input: { name: string; urls: string[] }, index?: number) => {
     const created = toPreset(await createPreset(supabase, input));
     const list = presetsRef.current;
-    setPresets(insertAt(list, index ?? list.length, created));
+    const position = index ?? list.length;
+    const next = insertAt(list, position, created);
+    setPresets(next);
     setScrollToId(created.id);
+    // 作ったプリセットはDBでは一番最後に入るので、途中に入れたときは並び順も保存する
+    if (position < list.length) {
+      reorderPresets(
+        supabase,
+        next.map((preset) => preset.id),
+      ).catch(() => reload().catch(() => undefined));
+    }
     return created;
   };
 
@@ -133,7 +143,7 @@ export function PresetsPage() {
   const handleDuplicate = async (preset: Preset) => {
     const index = presetsRef.current.findIndex((item) => item.id === preset.id);
     try {
-      // 今の並び順は作った順なので、読み込み直すと一番最後に並ぶ（#56 で元のすぐ後ろに並ぶようにする）
+      // 元のプリセットのすぐ後ろに並べる
       await addPreset({ name: `${preset.name}のコピー`, urls: preset.urls }, index + 1);
       setToast({ message: `「${preset.name}」を複製しました` });
     } catch (error) {
