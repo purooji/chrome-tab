@@ -1,6 +1,7 @@
-import { isAllowedTabUrl, normalizeUrl, toGroupKey } from "@tab-tidy/shared";
+import { isAllowedTabUrl, toGroupKey } from "@tab-tidy/shared";
 import type { TabEvent, UsageLogDb } from "./db";
 import { resolveSession, type SessionState } from "./session";
+import { toLogUrl } from "./url";
 
 export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -38,7 +39,7 @@ function toPageInfo(rawUrl: string | undefined): PageInfo | null {
   if (!rawUrl || !isAllowedTabUrl(rawUrl)) {
     return null;
   }
-  const url = normalizeUrl(rawUrl);
+  const url = toLogUrl(rawUrl);
   const groupKey = toGroupKey(url);
   if (groupKey === null) {
     return null;
@@ -81,6 +82,7 @@ export function createRecorder(deps: RecorderDeps) {
     tab: Required<Pick<TabSnapshot, "id" | "windowId">> & TabSnapshot,
     page: PageInfo,
     source: TabEvent["source"],
+    openedBy: TabEvent["openedBy"],
     sessionId: string,
     at: number,
   ) {
@@ -94,16 +96,17 @@ export function createRecorder(deps: RecorderDeps) {
       lastActivatedAt: tab.active ? at : null,
       sessionId,
       source,
+      openedBy,
     });
   }
 
   /**
    * タブのURLが確定・変化したとき（onCreated / onUpdated）に呼ぶ。
-   * - 同じURL（正規化後）：何もしない
+   * - 同じURL（toLogUrl 後。クエリだけの違いは同じページ）：何もしない
    * - 別のURLへ移動：前のレコードを閉じて新しく開く。同じgroupKey内の移動でも分ける
    *   （上書きすると、提案で使う「よく開くURL」の情報が失われるため。まとめるのは集計側で行う）。
    *   同じタブで続けた作業なので、sessionId と source は前のレコードから引き継ぎ、
-   *   ウィンドウのセッションは延ばさない
+   *   ウィンドウのセッションは延ばさない。openedBy は navigation にする
    * - http/https以外へ移動：前のレコードを閉じる
    * - シークレットウィンドウのタブ：記録しない
    */
@@ -127,11 +130,11 @@ export function createRecorder(deps: RecorderDeps) {
     }
     const target = { ...tab, id: tab.id, windowId: tab.windowId };
     if (open) {
-      await addEvent(target, page, open.source, open.sessionId, at);
+      await addEvent(target, page, open.source, "navigation", open.sessionId, at);
     } else if (at - browserStartedAt <= STARTUP_RESTORE_MS) {
-      await addEvent(target, page, "snapshot", deps.createId(), at);
+      await addEvent(target, page, "snapshot", "tab", deps.createId(), at);
     } else {
-      await addEvent(target, page, "opened", await nextSessionId(tab.windowId, at), at);
+      await addEvent(target, page, "opened", "tab", await nextSessionId(tab.windowId, at), at);
     }
   }
 
@@ -214,6 +217,7 @@ export function createRecorder(deps: RecorderDeps) {
         { ...tab, id: tab.id, windowId: tab.windowId },
         page,
         "snapshot",
+        "tab",
         sessionId,
         at,
       );
