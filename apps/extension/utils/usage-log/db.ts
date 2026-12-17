@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 
 // 利用ログ。端末外（Supabase・PostHog等）には一切送らない（docs/local-log-design.md）。
-// 1レコード = 1つのタブで1つのページ（groupKey）を開いていた期間。
+// 1レコード = 1つのタブで1つのページ（正規化したURL）を開いていた期間。
 export type TabEvent = {
   id: number;
   /** ブラウザを再起動すると振り直されるため、開いている間の照合にだけ使う */

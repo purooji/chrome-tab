@@ -76,13 +76,31 @@ describe("recordUrl", () => {
     expect((await all())[0]?.lastActivatedAt).toBeNull();
   });
 
-  it("同じgroupKey内の移動は同じレコードのURLを更新する", async () => {
+  it("同じgroupKey内でも別のURLへ移動したら、前のレコードを閉じて別のレコードにする", async () => {
     await recorder.recordUrl({ id: 1, windowId: 10, url: "https://github.com/purooji/a" });
+    clock += 1000;
     await recorder.recordUrl({ id: 1, windowId: 10, url: "https://github.com/purooji/b" });
 
-    const events = await all();
-    expect(events).toHaveLength(1);
-    expect(events[0]?.url).toBe("https://github.com/purooji/b");
+    const [a, b] = await all();
+    expect(a).toMatchObject({ url: "https://github.com/purooji/a", closedAt: clock });
+    expect(b).toMatchObject({
+      url: "https://github.com/purooji/b",
+      groupKey: "github.com/purooji",
+      closedAt: null,
+      sessionId: a?.sessionId,
+      source: "opened",
+    });
+  });
+
+  it("正規化して同じURLになる移動（ハッシュ・utm_*の違い）では、レコードを増やさない", async () => {
+    await recorder.recordUrl({ id: 1, windowId: 10, url: "https://mail.example/inbox#1" });
+    await recorder.recordUrl({
+      id: 1,
+      windowId: 10,
+      url: "https://mail.example/inbox?utm_source=x#2",
+    });
+
+    expect(await all()).toHaveLength(1);
   });
 
   it("別のgroupKeyへ移動したら前のレコードを閉じて新しく記録する", async () => {

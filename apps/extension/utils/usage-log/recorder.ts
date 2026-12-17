@@ -99,10 +99,11 @@ export function createRecorder(deps: RecorderDeps) {
 
   /**
    * タブのURLが確定・変化したとき（onCreated / onUpdated）に呼ぶ。
-   * - 同じURL：何もしない
-   * - 同じgroupKey内の移動：同じレコードのURLを更新（SPAの細かな遷移でレコードを増やさない）
-   * - 別のgroupKeyへ移動：前のレコードを閉じて新しく開く。同じタブで続けた作業なので、
-   *   sessionId と source は前のレコードから引き継ぎ、ウィンドウのセッションは延ばさない
+   * - 同じURL（正規化後）：何もしない
+   * - 別のURLへ移動：前のレコードを閉じて新しく開く。同じgroupKey内の移動でも分ける
+   *   （上書きすると、提案で使う「よく開くURL」の情報が失われるため。まとめるのは集計側で行う）。
+   *   同じタブで続けた作業なので、sessionId と source は前のレコードから引き継ぎ、
+   *   ウィンドウのセッションは延ばさない
    * - http/https以外へ移動：前のレコードを閉じる
    * - シークレットウィンドウのタブ：記録しない
    */
@@ -115,10 +116,7 @@ export function createRecorder(deps: RecorderDeps) {
     const page = toPageInfo(tab.url);
     const open = await findOpenEvent(tab.id, browserStartedAt);
 
-    if (open && page && open.groupKey === page.groupKey) {
-      if (open.url !== page.url) {
-        await db.tabEvents.update(open.id, { url: page.url, title: tab.title ?? open.title });
-      }
+    if (open && page && open.url === page.url) {
       return;
     }
     if (open) {
