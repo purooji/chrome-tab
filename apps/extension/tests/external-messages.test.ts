@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { handleExternalMessage } from "../utils/external-messages";
 import { getDismissedSuggestionIds } from "../utils/preset-suggestion-store";
+import { loadSettings } from "../utils/settings-store";
 import { createUsageLogDb, type TabEvent, type UsageLogDb } from "../utils/usage-log/db";
 
 const WEB = { origin: "http://localhost:5173", url: "http://localhost:5173/presets" };
@@ -83,6 +84,24 @@ describe("handleExternalMessage", () => {
       db,
     );
     expect(response).toEqual({ ok: true, suggestions: [] });
+  });
+
+  it("一般設定を読む（保存前は、はじめの値）", async () => {
+    expect(await handleExternalMessage({ type: "get-settings" }, WEB, db)).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 7 },
+    });
+  });
+
+  it("一般設定を変えると保存され、次に読むと変えた値が返る", async () => {
+    expect(
+      await handleExternalMessage(
+        { type: "update-settings", settings: { unusedTabDays: 14 } },
+        WEB,
+        db,
+      ),
+    ).toEqual({ ok: true, settings: { unusedTabDays: 14 } });
+    expect(await loadSettings()).toEqual({ unusedTabDays: 14 });
   });
 
   it.each([

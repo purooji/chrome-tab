@@ -1,12 +1,16 @@
 import {
   type DismissPresetSuggestionRequest,
   dismissPresetSuggestionResponseSchema,
+  type ExtensionSettings,
   type GetPresetSuggestionsRequest,
+  type GetSettingsRequest,
   getPresetSuggestionsResponseSchema,
   type PresetSuggestion,
+  settingsResponseSchema,
+  type UpdateSettingsRequest,
 } from "@tab-tidy/shared";
 
-// 拡張機能（Tab Tidy）とのやり取り。利用ログは拡張機能のIndexedDBにしか無いため、
+// 拡張機能（Protab）とのやり取り。利用ログは拡張機能のIndexedDBにしか無いため、
 // manifest の externally_connectable で許可されたこのページから chrome.runtime.sendMessage で問い合わせる。
 
 /** 開発用の固定ID（wxt.config.ts の key から決まる）。本番は VITE_EXTENSION_ID で上書きする */
@@ -89,4 +93,40 @@ export async function dismissPresetSuggestion(id: string): Promise<void> {
   if (!parsed.data.ok) {
     throw new Error(parsed.data.error);
   }
+}
+
+/**
+ * 拡張機能に保存されている一般設定を読む。
+ * 拡張機能が入っていない（Chrome以外のブラウザを含む）ときは null。
+ */
+export async function fetchExtensionSettings(): Promise<ExtensionSettings | null> {
+  const request: GetSettingsRequest = { type: "get-settings" };
+  const response = await send(request, extensionId());
+  if (response === null) {
+    return null;
+  }
+  const parsed = settingsResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error("拡張機能からの応答の形式が不正です");
+  }
+  if (!parsed.data.ok) {
+    throw new Error(parsed.data.error);
+  }
+  return parsed.data.settings;
+}
+
+/** 一般設定を変える（拡張機能側に保存される）。保存後の設定を返す */
+export async function updateExtensionSettings(
+  settings: UpdateSettingsRequest["settings"],
+): Promise<ExtensionSettings> {
+  const request: UpdateSettingsRequest = { type: "update-settings", settings };
+  const response = await send(request, extensionId());
+  const parsed = settingsResponseSchema.safeParse(response);
+  if (!parsed.success) {
+    throw new Error("拡張機能に接続できませんでした");
+  }
+  if (!parsed.data.ok) {
+    throw new Error(parsed.data.error);
+  }
+  return parsed.data.settings;
 }

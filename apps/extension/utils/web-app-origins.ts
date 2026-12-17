@@ -22,3 +22,12 @@ export function isWebAppOrigin(
 ): boolean {
   return origin !== undefined && webAppOrigins(dev).includes(origin);
 }
+
+/**
+ * Webの設定ページのURL（例：`#presets`）。ポップアップの「設定ページを開く」などで使う。
+ * 本番のWebアプリがまだ無いあいだ（本番ビルド）は null を返し、呼び出し側はボタンを押せなくする
+ */
+export function settingsPageUrl(hash: string, dev: boolean = import.meta.env.DEV): string | null {
+  const origin = webAppOrigins(dev)[0];
+  return origin ? `${origin}/#${hash}` : null;
+}

@@ -1,8 +1,9 @@
 import type { ComponentType } from "react";
-import { ComingSoon } from "./components/layout/ComingSoon";
 import { PageHeader } from "./components/layout/PageHeader";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { type PageId, useCurrentPage } from "./hooks/useCurrentPage";
+import { GeneralSettingsPage } from "./pages/GeneralSettingsPage";
+import { HelpPage } from "./pages/HelpPage";
 import { OrganizePage } from "./pages/OrganizePage";
 import { PresetsOrderPage } from "./pages/PresetsOrderPage";
 import { PresetsPage } from "./pages/PresetsPage";
@@ -14,7 +15,6 @@ type Page = {
   hasOwnHeader?: boolean;
 };
 
-// まだ作っていないページは ComingSoon を表示する（ページごとのissueで作り替える）
 const OrganizeOpenPage = () => <OrganizePage view="open" />;
 const OrganizeDuplicatesPage = () => <OrganizePage view="duplicates" />;
 const OrganizeUnusedPage = () => <OrganizePage view="unused" />;
@@ -29,8 +29,8 @@ const pages: Record<PageId, Page> = {
     hasOwnHeader: true,
   },
   "organize/unused": { title: "タブの整理", Content: OrganizeUnusedPage, hasOwnHeader: true },
-  settings: { title: "一般設定", Content: ComingSoon },
-  help: { title: "使い方", Content: ComingSoon },
+  settings: { title: "一般設定", Content: GeneralSettingsPage },
+  help: { title: "使い方", Content: HelpPage },
 };
 
 type SettingsScreenProps = {

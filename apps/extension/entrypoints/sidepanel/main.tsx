@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
+import { loadSettings } from "../../utils/settings-store";
 import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import "./style.css";
 
@@ -37,6 +38,8 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [standalone, setStandalone] = useState(false);
+  // 一般設定の「見ていないタブ」とみなす日数
+  const [unusedDays, setUnusedDays] = useState(DEFAULT_UNUSED_TAB_DAYS);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -52,6 +55,9 @@ function App() {
   }, []);
 
   useEffect(() => {
+    void loadSettings()
+      .then((settings) => setUnusedDays(settings.unusedTabDays))
+      .catch(() => {});
     void refresh();
     void browser.tabs
       .getCurrent()
@@ -64,7 +70,9 @@ function App() {
   );
   const candidates = [...duplicates.values()].filter((tab) => !tab.keep);
   // ポップアップの「未使用を削除」と同じ基準（表示中・ピン留め・音が出ているタブは含めない）
-  const unused = new Set(findUnusedTabs(snapshot.tabs, Date.now()).map((tab) => tab.id));
+  const unused = new Set(
+    findUnusedTabs(snapshot.tabs, Date.now(), unusedDays).map((tab) => tab.id),
+  );
   const search = query.trim().toLowerCase();
   const domains = new Map<string, Snapshot["tabs"]>();
 
@@ -133,8 +141,8 @@ function App() {
   return (
     <>
       <header className="header">
-        <span className="brand-mark">T</span>
-        <strong>Tab Tidy</strong>
+        <img className="brand-mark" src="/icon/48.png" alt="" width={32} height={32} />
+        <strong>Protab</strong>
         {!standalone && (
           <a href={window.location.href} target="_blank" rel="noreferrer">
             タブで開く <ArrowUpRight size={14} aria-hidden="true" />
@@ -239,7 +247,7 @@ function App() {
                         </span>
                       )}
                       {unused.has(tab.id) && (
-                        <span className="badge amber">{DEFAULT_UNUSED_TAB_DAYS}日以上未使用</span>
+                        <span className="badge amber">{unusedDays}日以上未使用</span>
                       )}
                     </label>
                   );
@@ -285,6 +293,6 @@ function App() {
 
 const root = document.getElementById("root");
 if (!root) {
-  throw new Error("Tab Tidy dashboard is missing its root element.");
+  throw new Error("Protab dashboard is missing its root element.");
 }
 createRoot(root).render(<App />);

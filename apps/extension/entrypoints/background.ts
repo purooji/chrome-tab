@@ -23,7 +23,7 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
-      console.error("Tab Tidy の保存領域を初期化できませんでした。", error);
+      console.error("Protab の保存領域を初期化できませんでした。", error);
     }),
   );
 

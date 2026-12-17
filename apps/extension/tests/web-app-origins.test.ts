@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWebAppOrigin, webAppOrigins } from "../utils/web-app-origins";
+import { isWebAppOrigin, settingsPageUrl, webAppOrigins } from "../utils/web-app-origins";
 
 describe("webAppOrigins", () => {
   it("開発ビルドではローカルのWebアプリ（Viteの5173番）を許可する", () => {
@@ -15,5 +15,15 @@ describe("webAppOrigins", () => {
 
   it("origin が分からなければ許可しない", () => {
     expect(isWebAppOrigin(undefined, true)).toBe(false);
+  });
+});
+
+describe("settingsPageUrl", () => {
+  it("開発ビルドでは、ローカルのWebアプリのページを返す", () => {
+    expect(settingsPageUrl("presets", true)).toBe("http://localhost:5173/#presets");
+  });
+
+  it("本番のWebアプリが無いあいだは null", () => {
+    expect(settingsPageUrl("presets", false)).toBeNull();
   });
 });

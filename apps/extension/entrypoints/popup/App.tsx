@@ -1,12 +1,26 @@
 import type { Session } from "@supabase/supabase-js";
 import type { PresetSummary } from "@tab-tidy/shared";
-import { ArrowUpRight, Clock, Copy, Search, Sparkles, Square } from "lucide-react";
+import {
+  ArrowUpRight,
+  CircleCheck,
+  Clock,
+  Copy,
+  LogIn,
+  type LucideIcon,
+  Pencil,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { browser } from "wxt/browser";
+import { type Browser, browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
+import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
-import { partitionPresetUrls } from "../../utils/preset-urls";
+import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
+import { WEB_FEATURES_ENABLED } from "../../utils/release";
+import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
+import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
 import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
@@ -17,24 +31,93 @@ import {
   type ReviewKind,
   type TabReview,
 } from "../../utils/tab-review";
-import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
+import { findUnusedTabs } from "../../utils/unused-tabs";
+import { settingsPageUrl } from "../../utils/web-app-origins";
+import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
+import PopupToast, { type PopupToastState } from "./PopupToast";
+import PresetPager, { PageArrows } from "./PresetPager";
 
-const actions = [
-  { label: "整理する", detail: "似たタブをまとめる", icon: Sparkles, sortsSimilar: true },
-  { label: "重複を削除", detail: "閉じる候補を確認する", icon: Copy, review: "duplicates" },
-  { label: "未使用を削除", detail: "", icon: Clock, review: "unused" },
-] as const satisfies readonly {
+type Tab = Browser.tabs.Tab;
+
+/** 閉じる候補になる重複タブの数（「重複を削除」に出す） */
+function countDuplicateCandidates(tabs: readonly Tab[]): number {
+  return findDuplicateTabs(tabs).reduce(
+    (count, { tabs: group }) => count + group.filter((tab) => !tab.keep).length,
+    0,
+  );
+}
+
+/** 今のウィンドウのタブの様子。整理のボタンの表示に使う */
+type TabSummary = {
+  canSort: boolean;
+  duplicateCount: number;
+  unusedCount: number;
+  /** 一般設定の「見ていないタブ」とみなす日数 */
+  unusedDays: number;
+  tabCount: number;
+};
+
+async function currentWindowTabs(): Promise<Tab[]> {
+  const { id: windowId } = await browser.windows.getCurrent();
+  return windowId === undefined ? [] : browser.tabs.query({ windowId });
+}
+
+/** 「設定ページを開く」などで、Webの設定ページを新しいタブで開いてポップアップを閉じる */
+function openSettingsPage(hash: string): (() => void) | null {
+  const url = settingsPageUrl(hash);
+  if (!url) return null;
+  return () => {
+    void browser.tabs.create({ url }).then(() => window.close());
+  };
+}
+
+type ActionTileProps = {
+  icon: LucideIcon;
   label: string;
   detail: string;
-  icon: unknown;
-  sortsSimilar?: true;
-  review?: ReviewKind;
-}[];
+  /** やることがない（チェックのアイコン・点線の枠で出す） */
+  done: boolean;
+  /** 押している・処理中（緑で出す） */
+  active: boolean;
+  disabled: boolean;
+  onClick?: () => void;
+};
+
+function ActionTile({
+  icon: Icon,
+  label,
+  detail,
+  done,
+  active,
+  disabled,
+  onClick,
+}: ActionTileProps) {
+  const className = ["action", done ? "action-done" : "", active ? "action-active" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const ShownIcon = done ? CircleCheck : Icon;
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={disabled || done}
+      aria-pressed={onClick ? active : undefined}
+      onClick={onClick}
+    >
+      <span className="label">
+        <ShownIcon size={15} aria-hidden="true" />
+        {label}
+      </span>
+      <span className="detail">{detail}</span>
+    </button>
+  );
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [presetError, setPresetError] = useState<string | null>(null);
@@ -49,28 +132,29 @@ export default function App() {
   const [reviewedAt, setReviewedAt] = useState(0);
   const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
-  // 今のウィンドウに並べ替えが必要な似たタブがあるか。無ければ「整理する」を押せなくする
-  const [canSortTabs, setCanSortTabs] = useState(false);
-  // 今のウィンドウの未使用のタブの数。0件なら「未使用を削除」を押せなくする
-  const [unusedCount, setUnusedCount] = useState(0);
+  const [toast, setToast] = useState<PopupToastState | null>(null);
+  // 読み込むまでは「やることがない」扱いにしない（チェックが一瞬出てしまうため）
+  const [summary, setSummary] = useState<TabSummary | null>(null);
 
-  /** タブが変わったあとに、ボタンを押せるかどうかを判定し直す */
-  const refreshTabStatus = useCallback(async () => {
+  const refreshSummary = useCallback(async () => {
     try {
-      const { id: windowId } = await browser.windows.getCurrent();
-      const tabs = windowId === undefined ? [] : await browser.tabs.query({ windowId });
-      setCanSortTabs(needsSimilarTabSort(tabs));
-      setUnusedCount(findUnusedTabs(tabs, Date.now()).length);
+      const [tabs, { unusedTabDays }] = await Promise.all([currentWindowTabs(), loadSettings()]);
+      setSummary({
+        canSort: needsSimilarTabSort(tabs),
+        duplicateCount: countDuplicateCandidates(tabs),
+        unusedCount: findUnusedTabs(tabs, Date.now(), unusedTabDays).length,
+        unusedDays: unusedTabDays,
+        tabCount: tabs.length,
+      });
     } catch (error) {
       console.error(error);
-      setCanSortTabs(false);
-      setUnusedCount(0);
+      setSummary(null);
     }
   }, []);
 
   useEffect(() => {
-    void refreshTabStatus();
-  }, [refreshTabStatus]);
+    void refreshSummary();
+  }, [refreshSummary]);
 
   useEffect(() => {
     if (!supabase) {
@@ -161,7 +245,7 @@ export default function App() {
   };
 
   async function sortTabs() {
-    if (checkingTabs || sortingTabs || !canSortTabs) return;
+    if (checkingTabs || sortingTabs || !summary?.canSort) return;
 
     setSortingTabs(true);
     setActionMessage("");
@@ -171,12 +255,13 @@ export default function App() {
         throw new Error("ウィンドウを取得できませんでした");
       }
       await sortSimilarTabs(browser, windowId);
+      setToast({ message: "似たタブを並べました" });
     } catch (error) {
       console.error(error);
       setActionMessage("タブを並べ替えられませんでした。もう一度お試しください。");
     } finally {
       setSortingTabs(false);
-      await refreshTabStatus();
+      await refreshSummary();
     }
   }
 
@@ -189,15 +274,30 @@ export default function App() {
     setActionMessage(`${noun}を確認中…`);
     try {
       const now = Date.now();
-      const candidates = await findReviewCandidates(browser, kind, now);
+      // 一般設定で変えたばかりかもしれないので、日数は押したときに読み直す
+      const { unusedTabDays } = await loadSettings();
+      const candidates = await findReviewCandidates(browser, kind, now, unusedTabDays);
       setReviewedAt(now);
-      setReview(candidates.length ? { kind, candidates } : null);
+      setReview(candidates.length ? { kind, candidates, unusedDays: unusedTabDays } : null);
       setSelectedIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {
       setActionMessage(`${noun}を確認できませんでした。`);
     } finally {
       setCheckingTabs(false);
+      await refreshSummary();
+    }
+  }
+
+  async function undoClose(closed: ReturnType<typeof snapshotTabs>) {
+    try {
+      await reopenTabs(browser, closed);
+      setToast({ message: `${closed.length}件のタブを開き直しました` });
+    } catch (error) {
+      console.error(error);
+      setActionMessage("タブを開き直せませんでした。");
+    } finally {
+      await refreshSummary();
     }
   }
 
@@ -208,6 +308,11 @@ export default function App() {
 
     setCheckingTabs(true);
     try {
+      // 「元に戻す」で開き直せるよう、閉じる前の位置を覚えておく
+      const before = await currentWindowTabs();
+      const closed = snapshotTabs(
+        before.filter((tab) => tab.id !== undefined && selectedIds.has(tab.id)),
+      );
       const result = await closeReviewedTabs(browser, review, selectedIds, Date.now());
       if (result.status === "changed") {
         const { candidates } = result.review;
@@ -221,64 +326,99 @@ export default function App() {
         return;
       }
       setReview(null);
-      setActionMessage(`${result.count}件の${noun}を閉じました。`);
+      setActionMessage("");
+      setToast({
+        message: `${result.count}件のタブを閉じました`,
+        undo: () => void undoClose(closed),
+      });
     } catch {
       setReview(null);
       setActionMessage(`${noun}の削除を完了できませんでした。候補を確認し直してください。`);
     } finally {
       setCheckingTabs(false);
-      // タブが減ると、並べ替えの要否や未使用のタブの数も変わる
-      await refreshTabStatus();
+      // タブが減ると、並べ替えの要否や重複・未使用のタブの数も変わる
+      await refreshSummary();
     }
   }
 
+  const busy = checkingTabs || sortingTabs;
+  const duplicateCount = summary?.duplicateCount ?? 0;
+  const unusedCount = summary?.unusedCount ?? 0;
+  const openPresetsPage = openSettingsPage("presets");
+  const openOrganizePage = openSettingsPage("organize/open");
+  const currentPage = clampPage(page, presets.length);
+
   return (
     <main className="popup">
-      <label className="search-box">
-        <Search size={17} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="タイトル・URLで検索"
-          placeholder="タイトル・URLで検索"
-          disabled
-        />
-      </label>
+      <header className="popup-header">
+        <div className="brand">
+          <img className="brand-mark" src="/icon/48.png" alt="" width={30} height={30} />
+          <span className="brand-name">Protab</span>
+        </div>
+        {!loading && session ? (
+          <AccountMenu
+            email={session.user.email}
+            onOpenSettings={openSettingsPage("presets")}
+            onLogout={handleLogout}
+          />
+        ) : null}
+      </header>
+
+      {/* 検索はまだ仮置き（押せない）なので、ストア向けの版では出さない */}
+      {WEB_FEATURES_ENABLED ? (
+        <label className="search-box">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="タイトル・URLで検索"
+            placeholder="タイトル・URLで検索"
+            disabled
+          />
+        </label>
+      ) : null}
 
       <div className="actions">
-        {actions.map((action) => {
-          const { label, icon: Icon } = action;
-          const review = "review" in action ? action.review : undefined;
-          const sortsSimilar = "sortsSimilar" in action;
-          // 押しても何も起きない状態（並べ替える似たタブ・未使用のタブが無い）は灰色にする
-          const idle = (sortsSimilar && !canSortTabs) || (review === "unused" && unusedCount === 0);
-          const detail =
-            review === "unused"
-              ? `${DEFAULT_UNUSED_TAB_DAYS}日以上 ${unusedCount}件`
-              : action.detail;
-          return (
-            <button
-              type="button"
-              className={idle ? "action action-idle" : "action"}
-              key={label}
-              disabled={!(review || sortsSimilar) || checkingTabs || sortingTabs || idle}
-              onClick={
-                review
-                  ? () => void reviewTabs(review)
-                  : sortsSimilar
-                    ? () => void sortTabs()
-                    : undefined
-              }
-            >
-              <span className="label">
-                <Icon size={15} aria-hidden="true" />
-                {label}
-              </span>
-              <span className="detail">{detail}</span>
-            </button>
-          );
-        })}
+        <ActionTile
+          icon={Sparkles}
+          label="整理する"
+          detail={summary && !summary.canSort ? "並べ替え済み" : "似たタブを並べる"}
+          done={summary !== null && !summary.canSort && !sortingTabs}
+          active={sortingTabs}
+          disabled={busy || summary === null}
+          onClick={() => void sortTabs()}
+        />
+        <ActionTile
+          icon={Copy}
+          label="重複を削除"
+          detail={
+            summary === null
+              ? "確認しています"
+              : duplicateCount
+                ? `重複 ${duplicateCount}件`
+                : "重複なし"
+          }
+          done={summary !== null && duplicateCount === 0 && review?.kind !== "duplicates"}
+          active={review?.kind === "duplicates"}
+          disabled={busy || summary === null}
+          onClick={() => void reviewTabs("duplicates")}
+        />
+        <ActionTile
+          icon={Clock}
+          label="未使用を削除"
+          detail={
+            summary === null
+              ? "確認しています"
+              : unusedCount
+                ? `${summary.unusedDays}日以上 ${unusedCount}件`
+                : "未使用なし"
+          }
+          done={summary !== null && unusedCount === 0 && review?.kind !== "unused"}
+          active={review?.kind === "unused"}
+          disabled={busy || summary === null}
+          onClick={() => void reviewTabs("unused")}
+        />
       </div>
-      <p role="status" hidden={!actionMessage || review !== null}>
+      <p role="status" className="action-message" hidden={!actionMessage || review !== null}>
         {actionMessage}
       </p>
 
@@ -305,78 +445,76 @@ export default function App() {
         />
       )}
 
-      <section aria-labelledby="presets-heading">
-        <div className="section-heading">
-          <h1 id="presets-heading">プリセット</h1>
-          {loading ? null : session ? (
-            <button type="button" className="edit-button" onClick={handleLogout}>
-              ログアウト
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="edit-button"
-              onClick={handleLogin}
-              disabled={signingIn}
-              aria-busy={signingIn}
-            >
-              {signingIn ? "ログイン中…" : "ログイン"}
-            </button>
-          )}
-        </div>
-        {authError ? (
-          <p role="alert" className="auth-error">
-            {authError}
-          </p>
-        ) : null}
-        {presetError ? (
-          <p role="alert" className="auth-error">
-            {presetError}
-          </p>
-        ) : null}
-        <div className="presets">
-          {presets.map((preset) => {
-            const { openable, skipped } = partitionPresetUrls(preset.urls);
-            return (
+      {/* プリセットとログイン・Webの設定ページは、Webアプリを公開するまで出さない（utils/release.ts） */}
+      {WEB_FEATURES_ENABLED ? (
+        <>
+          <section aria-labelledby="presets-heading">
+            <div className="section-heading">
+              <h1 id="presets-heading">プリセット</h1>
+              {session ? (
+                <div className="section-tools">
+                  <PageArrows page={currentPage} total={presets.length} onPageChange={setPage} />
+                  {openPresetsPage ? (
+                    <button type="button" className="edit-button" onClick={openPresetsPage}>
+                      <Pencil size={15} aria-hidden="true" />
+                      追加・編集
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            {authError ? (
+              <p role="alert" className="auth-error">
+                {authError}
+              </p>
+            ) : null}
+            {presetError ? (
+              <p role="alert" className="auth-error">
+                {presetError}
+              </p>
+            ) : null}
+            {loading ? null : session ? (
+              presets.length > 0 ? (
+                <PresetPager
+                  presets={presets}
+                  page={currentPage}
+                  onPageChange={setPage}
+                  openingId={openingId}
+                  onOpen={(preset) => void handleOpenPreset(preset)}
+                />
+              ) : (
+                <p className="presets-empty">
+                  プリセットはまだありません。「追加・編集」から作れます。
+                </p>
+              )
+            ) : (
               <button
                 type="button"
-                className="preset"
-                key={preset.id}
-                disabled={openable.length === 0 || openingId !== null}
-                aria-busy={openingId === preset.id}
-                onClick={() => handleOpenPreset(preset)}
+                className="login-button"
+                onClick={() => void handleLogin()}
+                disabled={signingIn}
+                aria-busy={signingIn}
               >
-                <span className="label">
-                  <Square size={17} aria-hidden="true" />
-                  {preset.name}
-                </span>
-                <span className="detail">
-                  {presetDetail(openingId === preset.id, openable, skipped)}
-                </span>
+                <LogIn size={18} aria-hidden="true" />
+                {signingIn ? "ログイン中…" : "Googleでログイン"}
               </button>
-            );
-          })}
-        </div>
-      </section>
+            )}
+          </section>
 
-      <button type="button" className="open-tabs" disabled>
-        <ArrowUpRight size={18} aria-hidden="true" />
-        <span>開いているタブを詳しく見る</span>
-        <span className="tab-count">12件</span>
-      </button>
+          <button
+            type="button"
+            className="open-tabs"
+            disabled={!openOrganizePage}
+            onClick={openOrganizePage ?? undefined}
+          >
+            <ArrowUpRight size={18} aria-hidden="true" />
+            <span className="open-tabs-label">開いているタブを詳しく見る</span>
+            <span className="tab-count">{summary ? `${summary.tabCount}件` : "…"}</span>
+          </button>
+        </>
+      ) : null}
+
+      {toast ? <PopupToast {...toast} onClose={() => setToast(null)} /> : null}
     </main>
   );
-}
-
-function presetDetail(opening: boolean, openable: string[], skipped: string[]): string {
-  if (opening) {
-    return "開いています…";
-  }
-  if (openable.length === 0) {
-    return "開けるURLなし";
-  }
-  if (skipped.length > 0) {
-    return `${openable.length} tabs（${skipped.length}件除外）`;
-  }
-  return `${openable.length} tabs`;
 }

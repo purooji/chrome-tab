@@ -74,6 +74,15 @@ describe("findReviewCandidates", () => {
     ]);
   });
 
+  it("未使用：一般設定の日数で数える", async () => {
+    const fiveDaysAgo = NOW - 5 * DAY;
+    const fake = fakeApi([{ id: 1, url: A, title: "A", lastAccessed: fiveDaysAgo }]);
+    expect(await findReviewCandidates(fake.api, "unused", NOW)).toEqual([]);
+    expect(await findReviewCandidates(fake.api, "unused", NOW, 3)).toEqual([
+      { id: 1, url: A, title: "A", lastAccessed: fiveDaysAgo },
+    ]);
+  });
+
   it("今のウィンドウのタブだけを見る", async () => {
     const fake = fakeApi([]);
     await findReviewCandidates(fake.api, "unused", NOW);
@@ -82,6 +91,21 @@ describe("findReviewCandidates", () => {
 });
 
 describe("closeReviewedTabs", () => {
+  it("閉じる直前の確認も、候補を集めたときと同じ日数で行う", async () => {
+    const fiveDaysAgo = NOW - 5 * DAY;
+    const fake = fakeApi([{ id: 1, url: A, lastAccessed: fiveDaysAgo }]);
+    const review: TabReview = {
+      kind: "unused",
+      candidates: [{ id: 1, url: A, title: A, lastAccessed: fiveDaysAgo }],
+      unusedDays: 3,
+    };
+    expect(await closeReviewedTabs(fake.api, review, new Set([1]), NOW)).toEqual({
+      status: "closed",
+      count: 1,
+    });
+    expect(fake.ids()).toEqual([]);
+  });
+
   it("選んだ候補だけを閉じる", async () => {
     const fake = fakeApi([
       { id: 1, url: B, lastAccessed: old },
