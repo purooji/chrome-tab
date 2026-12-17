@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
+import { formatSinceLastAccess } from "../../utils/unused-tabs";
 
 type Props = {
-  candidates: readonly { id: number; title: string; url: string }[];
+  candidates: readonly { id: number; title: string; url: string; lastAccessed?: number }[];
+  /** 「〇日前に表示」の基準にする今の時刻 */
+  now: number;
   selectedIds: ReadonlySet<number>;
   onToggle: (id: number, checked: boolean) => void;
   busy: boolean;
@@ -12,6 +15,7 @@ type Props = {
 
 export default function DuplicateReviewDialog({
   candidates,
+  now,
   selectedIds,
   onToggle,
   busy,
@@ -57,7 +61,7 @@ export default function DuplicateReviewDialog({
         {message}
       </p>
       <ul className="duplicate-review-list">
-        {candidates.map(({ id, title, url }) => (
+        {candidates.map(({ id, title, url, lastAccessed }) => (
           <li key={id}>
             <label>
               <input
@@ -68,6 +72,11 @@ export default function DuplicateReviewDialog({
               />
               <span>
                 <strong>{title}</strong>
+                {lastAccessed !== undefined && (
+                  <span className="detail last-accessed">
+                    {formatSinceLastAccess(lastAccessed, now)}に表示
+                  </span>
+                )}
                 <span className="detail">{url}</span>
               </span>
             </label>

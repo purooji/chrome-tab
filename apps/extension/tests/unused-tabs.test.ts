@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../utils/unused-tabs";
+import {
+  DEFAULT_UNUSED_TAB_DAYS,
+  findUnusedTabs,
+  formatSinceLastAccess,
+} from "../utils/unused-tabs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 17);
@@ -75,5 +79,24 @@ describe("findUnusedTabs", () => {
   it("タイトルが無ければURLを使う", () => {
     const [result] = findUnusedTabs([tab(1, daysAgo(10), { title: "" })], NOW);
     expect(result?.title).toBe("https://example.com/1");
+  });
+});
+
+describe("formatSinceLastAccess", () => {
+  const MINUTE = 60 * 1000;
+  it.each([
+    [30 * 1000, "たった今"],
+    [MINUTE, "1分前"],
+    [59 * MINUTE, "59分前"],
+    [60 * MINUTE, "1時間前"],
+    [23 * 60 * MINUTE + 59 * MINUTE, "23時間前"],
+    [DAY, "1日前"],
+    [12 * DAY + 5 * 60 * MINUTE, "12日前"],
+  ])("%i ms 前は「%s」", (elapsed, expected) => {
+    expect(formatSinceLastAccess(NOW - elapsed, NOW)).toBe(expected);
+  });
+
+  it("時計のずれで未来の時刻になっていても、マイナスにしない", () => {
+    expect(formatSinceLastAccess(NOW + 5 * MINUTE, NOW)).toBe("たった今");
   });
 });

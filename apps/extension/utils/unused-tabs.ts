@@ -54,3 +54,16 @@ export function findUnusedTabs(
     )
     .sort((left, right) => left.lastAccessed - right.lastAccessed);
 }
+
+/**
+ * 最後に表示してからの時間を「12日前」「3時間前」「5分前」のように表す。
+ * 確認ダイアログで、閉じてよいか判断する材料にする
+ */
+export function formatSinceLastAccess(lastAccessed: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - lastAccessed) / 60_000));
+  if (minutes < 1) return "たった今";
+  if (minutes < 60) return `${minutes}分前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}時間前`;
+  return `${Math.floor(hours / 24)}日前`;
+}

@@ -68,8 +68,9 @@ describe("findReviewCandidates", () => {
       { id: 1, url: A, title: "A", lastAccessed: recent },
       { id: 2, url: B, title: "B", lastAccessed: old },
     ]);
+    // 確認ダイアログで「〇日前に表示」と出すため、最後に表示した時刻も持たせる
     expect(await findReviewCandidates(fake.api, "unused", NOW)).toEqual([
-      { id: 2, url: B, title: "B" },
+      { id: 2, url: B, title: "B", lastAccessed: old },
     ]);
   });
 
@@ -131,7 +132,7 @@ describe("closeReviewedTabs", () => {
 
     expect(result).toEqual({
       status: "changed",
-      review: { kind: "unused", candidates: [{ id: 2, url: B, title: B }] },
+      review: { kind: "unused", candidates: [{ id: 2, url: B, title: B, lastAccessed: old }] },
       selectedIds: new Set([2]),
     });
     expect(fake.remove).not.toHaveBeenCalled();

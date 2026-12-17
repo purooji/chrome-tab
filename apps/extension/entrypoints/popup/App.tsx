@@ -43,6 +43,8 @@ export default function App() {
   // 確認ダイアログに出している候補（種類と候補を一緒に持つ）。null なら出していない
   const [review, setReview] = useState<TabReview | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  // 候補を集めた時刻。ダイアログの「〇日前に表示」の基準にする
+  const [reviewedAt, setReviewedAt] = useState(0);
   const [actionMessage, setActionMessage] = useState("");
   const [sortingTabs, setSortingTabs] = useState(false);
   // 今のウィンドウに並べ替えが必要な似たタブがあるか。無ければ「整理する」を押せなくする
@@ -164,7 +166,9 @@ export default function App() {
     setCheckingTabs(true);
     setActionMessage(`${noun}を確認中…`);
     try {
-      const candidates = await findReviewCandidates(browser, kind, Date.now());
+      const now = Date.now();
+      const candidates = await findReviewCandidates(browser, kind, now);
+      setReviewedAt(now);
       setReview(candidates.length ? { kind, candidates } : null);
       setSelectedIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
@@ -259,6 +263,7 @@ export default function App() {
       {review && (
         <DuplicateReviewDialog
           candidates={review.candidates}
+          now={reviewedAt}
           selectedIds={selectedIds}
           onToggle={(id, checked) => {
             setSelectedIds((previous) => {

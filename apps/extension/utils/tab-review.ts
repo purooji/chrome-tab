@@ -5,7 +5,13 @@ import { findUnusedTabs } from "./unused-tabs";
 /** 閉じる前に確認するタブの種類（ポップアップの「重複を削除」「未使用を削除」） */
 export type ReviewKind = "duplicates" | "unused";
 
-export type ReviewCandidate = { id: number; url: string; title: string };
+export type ReviewCandidate = {
+  id: number;
+  url: string;
+  title: string;
+  /** 未使用の候補だけが持つ、最後に表示した時刻（epoch ms） */
+  lastAccessed?: number;
+};
 
 /** 確認ダイアログに出している候補。種類と候補は必ず一緒に持つ（別々だと照合の仕方を取り違える） */
 export type TabReview = { kind: ReviewKind; candidates: ReviewCandidate[] };
@@ -29,7 +35,7 @@ export async function findReviewCandidates(
 ): Promise<ReviewCandidate[]> {
   const tabs = await api.tabs.query({ currentWindow: true });
   if (kind === "unused") {
-    return findUnusedTabs(tabs, now).map(({ id, url, title }) => ({ id, url, title }));
+    return findUnusedTabs(tabs, now);
   }
   return findDuplicateTabs(tabs).flatMap(({ tabs: group }) =>
     group.filter((tab) => !tab.keep).map(({ id, url, title }) => ({ id, url, title })),
