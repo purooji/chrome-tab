@@ -53,13 +53,6 @@ function fakeApi(initial: FakeTab[], options: { failTimes?: number } = {}) {
         }
         return [];
       }),
-      group: vi.fn(async ({ groupId, tabIds }: { groupId: number; tabIds: number[] }) => {
-        for (const tab of tabs) if (tabIds.includes(tab.id)) tab.groupId = groupId;
-        return groupId;
-      }),
-      ungroup: vi.fn(async (tabIds: number[]) => {
-        for (const tab of tabs) if (tabIds.includes(tab.id)) tab.groupId = NONE;
-      }),
     },
   };
   return {
@@ -140,10 +133,10 @@ describe("needsSimilarTabSort", () => {
 describe("sortSimilarTabs", () => {
   it("似たタブを隣り合わせに並べ替える", async () => {
     const fake = fakeApi(strip([1, GH], [2, NOTION], [3, GH2], [4, DOCS], [5, NOTION]));
-    const result = await sortSimilarTabs(fake.api, 1, noWait);
+    await sortSimilarTabs(fake.api, 1, noWait);
     expect(fake.order()).toEqual([1, 3, 2, 5, 4]);
     // 動かしたのは、離れていた 3（GitHub）と 5（Notion）の2枚だけ
-    expect(result.movedCount).toBe(2);
+    expect(fake.mock.tabs.move).toHaveBeenCalledTimes(2);
   });
 
   it("グループの位置は変えず、グループをはさんで離れた似たタブだけを寄せる", async () => {
@@ -169,13 +162,13 @@ describe("sortSimilarTabs", () => {
 
   it("似たタブが無ければ、グループをはさんで離れていても動かさない", async () => {
     const fake = fakeApi(strip([1, GH], [2, DOCS, 10], [3, NOTION]));
-    expect(await sortSimilarTabs(fake.api, 1, noWait)).toEqual({ movedCount: 0 });
+    await sortSimilarTabs(fake.api, 1, noWait);
     expect(fake.mock.tabs.move).not.toHaveBeenCalled();
   });
 
   it("並んでいればタブを動かさない", async () => {
     const fake = fakeApi(strip([1, GH], [2, GH2], [3, NOTION]));
-    expect(await sortSimilarTabs(fake.api, 1, noWait)).toEqual({ movedCount: 0 });
+    await sortSimilarTabs(fake.api, 1, noWait);
     expect(fake.mock.tabs.move).not.toHaveBeenCalled();
   });
 
@@ -205,18 +198,6 @@ describe("sortSimilarTabs", () => {
     // グループ外はまとめて最初の位置に、グループの中は中だけで並べる
     expect(fake.order()).toEqual([1, 6, 2, 7, 3, 5, 4]);
     expect(fake.groups()).toEqual(before);
-  });
-
-  it("グループの中に入ってしまったタブは、グループ外に戻す", async () => {
-    const fake = fakeApi(strip([1, GH], [2, DOCS, 10], [3, DOCS, 10], [4, GH2]));
-    // move を「グループの中に置く」ように細工する
-    fake.mock.tabs.move.mockImplementationOnce(async () => {
-      await fake.mock.tabs.group({ groupId: 10, tabIds: [4] });
-      return [];
-    });
-    await sortSimilarTabs(fake.api, 1, noWait);
-    expect(fake.mock.tabs.ungroup).toHaveBeenCalledWith([4]);
-    expect(fake.groups()[4]).toBe(NONE);
   });
 
   it("タブのドラッグ中で編集できないときは、待って再試行する", async () => {

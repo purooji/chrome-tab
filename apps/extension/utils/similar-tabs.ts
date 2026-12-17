@@ -106,10 +106,8 @@ export function needsSimilarTabSort(tabs: readonly SortableTab[]): boolean {
 
 /** テストでモックできるよう、使うAPIだけを受け取る */
 export type SimilarTabsApi = {
-  tabs: Pick<typeof browser.tabs, "query" | "move" | "group" | "ungroup">;
+  tabs: Pick<typeof browser.tabs, "query" | "move">;
 };
-
-export type SortSimilarTabsResult = { movedCount: number };
 
 const RETRY_ATTEMPTS = 5;
 const RETRY_DELAY_MS = 200;
@@ -132,54 +130,18 @@ export async function retryWhileDragging<T>(
   }
 }
 
-/** ウィンドウの似たタブを隣り合わせに並べ替える */
+/**
+ * ウィンドウの似たタブを隣り合わせに並べ替える。
+ * 各タブは左隣が同じ塊のタブになる位置へ動くので、タブグループの所属は変わらない
+ * （Chromeは移動先の左右の隣のタブからグループを決め、片側が自分と同じなら所属を保つ）。
+ */
 export async function sortSimilarTabs(
   api: SimilarTabsApi,
   windowId: number,
   wait?: (ms: number) => Promise<void>,
-): Promise<SortSimilarTabsResult> {
-  const retry = <T>(action: () => Promise<T>) => retryWhileDragging(action, wait);
-  const before = await api.tabs.query({ windowId });
-  const { moves } = planSimilarTabSort(before);
-  if (moves.length === 0) {
-    return { movedCount: 0 };
-  }
-
-  for (const { tabId, index } of moves) {
-    await retry(() => api.tabs.move(tabId, { windowId, index }));
-  }
-
-  // 念のため、所属が変わったタブを元のグループ（またはグループ外）に戻す
-  await restoreGroupMembership(api, windowId, before, retry);
-
-  return { movedCount: moves.length };
-}
-
-async function restoreGroupMembership(
-  api: SimilarTabsApi,
-  windowId: number,
-  before: readonly SortableTab[],
-  retry: <T>(action: () => Promise<T>) => Promise<T>,
 ): Promise<void> {
-  const original = new Map(before.map((tab) => [tab.id, tab.groupId]));
-  const after = await api.tabs.query({ windowId });
-  const toUngroup: number[] = [];
-  const toRegroup = new Map<number, number[]>();
-  for (const tab of after) {
-    const groupId = original.get(tab.id);
-    if (tab.id === undefined || groupId === undefined || groupId === tab.groupId) {
-      continue;
-    }
-    if (groupId === TAB_GROUP_ID_NONE) {
-      toUngroup.push(tab.id);
-    } else {
-      toRegroup.set(groupId, [...(toRegroup.get(groupId) ?? []), tab.id]);
-    }
-  }
-  if (toUngroup.length > 0) {
-    await retry(() => api.tabs.ungroup(toUngroup as [number, ...number[]]));
-  }
-  for (const [groupId, tabIds] of toRegroup) {
-    await retry(() => api.tabs.group({ groupId, tabIds: tabIds as [number, ...number[]] }));
+  const { moves } = planSimilarTabSort(await api.tabs.query({ windowId }));
+  for (const { tabId, index } of moves) {
+    await retryWhileDragging(() => api.tabs.move(tabId, { windowId, index }), wait);
   }
 }
