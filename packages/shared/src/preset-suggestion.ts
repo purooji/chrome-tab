@@ -73,3 +73,16 @@ export const dismissPresetSuggestionResponseSchema = z.discriminatedUnion("ok", 
 
 export type GetPresetSuggestionsResponse = z.infer<typeof getPresetSuggestionsResponseSchema>;
 export type DismissPresetSuggestionResponse = z.infer<typeof dismissPresetSuggestionResponseSchema>;
+
+/**
+ * ダッシュボードの「提案を見る」から Web のプリセット一覧を開くときに付けるクエリ（#9）。
+ * これが付いているときは、たたんであっても「おすすめプリセット」を開いた状態で出す。
+ * 例：http://localhost:5173/?suggestions=open#presets
+ */
+export const OPEN_SUGGESTIONS_QUERY = "suggestions=open";
+
+/** URL のクエリ（location.search）に OPEN_SUGGESTIONS_QUERY が付いているか */
+export function isOpenSuggestionsRequested(search: string): boolean {
+  const [key, value] = OPEN_SUGGESTIONS_QUERY.split("=");
+  return new URLSearchParams(search).get(key ?? "") === value;
+}

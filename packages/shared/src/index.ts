@@ -41,7 +41,9 @@ export {
   type GetPresetSuggestionsResponse,
   getPresetSuggestionsRequestSchema,
   getPresetSuggestionsResponseSchema,
+  isOpenSuggestionsRequested,
   MAX_PRESET_SUGGESTIONS,
+  OPEN_SUGGESTIONS_QUERY,
   type PresetSuggestion,
   presetSuggestionSchema,
 } from "./preset-suggestion";

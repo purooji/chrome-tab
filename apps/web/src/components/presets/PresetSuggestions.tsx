@@ -1,4 +1,4 @@
-import type { PresetSuggestion } from "@tab-tidy/shared";
+import { isOpenSuggestionsRequested, type PresetSuggestion } from "@tab-tidy/shared";
 import { ChevronDown, Loader2, Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { dismissPresetSuggestion, fetchPresetSuggestions } from "../../lib/extension";
@@ -19,6 +19,10 @@ type PresetSuggestionsProps = {
 };
 
 function readCollapsed(): boolean {
+  // ダッシュボードの「提案を見る」から来たときは、たたんであっても開いて出す（たたんだ設定は変えない）
+  if (isOpenSuggestionsRequested(window.location.search)) {
+    return false;
+  }
   try {
     return localStorage.getItem(COLLAPSED_STORAGE_KEY) === "1";
   } catch {
