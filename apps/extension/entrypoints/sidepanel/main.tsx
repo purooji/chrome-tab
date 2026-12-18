@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { loadSettings } from "../../utils/settings-store";
+import { closableDuplicates, protectedTabIds } from "../../utils/sidepanel-tabs";
 import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import "./style.css";
 
@@ -40,6 +41,8 @@ function App() {
   const [standalone, setStandalone] = useState(false);
   // 一般設定の「見ていないタブ」とみなす日数
   const [unusedDays, setUnusedDays] = useState(DEFAULT_UNUSED_TAB_DAYS);
+  // 一般設定の「いつも守るサイト」。このサイトのタブは閉じる候補にしない
+  const [protectedSites, setProtectedSites] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -56,7 +59,10 @@ function App() {
 
   useEffect(() => {
     void loadSettings()
-      .then((settings) => setUnusedDays(settings.unusedTabDays))
+      .then((settings) => {
+        setUnusedDays(settings.unusedTabDays);
+        setProtectedSites(settings.protectedSites);
+      })
       .catch(() => {});
     void refresh();
     void browser.tabs
@@ -68,10 +74,15 @@ function App() {
   const duplicates = new Map(
     snapshot.groups.flatMap(({ tabs }) => tabs.map((tab) => [tab.id, tab])),
   );
-  const candidates = [...duplicates.values()].filter((tab) => !tab.keep);
+  // いつも守るサイトのタブは、重複・未使用の候補に入れない（ポップアップ・Webと同じ）
+  const protectedIds = protectedTabIds(snapshot.tabs, protectedSites);
+  const candidates = closableDuplicates(snapshot.groups, protectedSites);
+  const closable = new Set(candidates.map((tab) => tab.id));
   // ポップアップの「未使用を削除」と同じ基準（表示中・ピン留め・音が出ているタブは含めない）
   const unused = new Set(
-    findUnusedTabs(snapshot.tabs, Date.now(), unusedDays).map((tab) => tab.id),
+    findUnusedTabs(snapshot.tabs, Date.now(), unusedDays)
+      .map((tab) => tab.id)
+      .filter((id) => !protectedIds.has(id)),
   );
   const search = query.trim().toLowerCase();
   const domains = new Map<string, Snapshot["tabs"]>();
@@ -105,10 +116,17 @@ function App() {
     setSelected(new Map());
     try {
       // 選択後に URL が変わったタブや、閉じる候補から外れたタブを再確認する。
-      const latest = await loadTabs();
-      const ids = latest.groups.flatMap(({ tabs }) =>
-        tabs.filter((tab) => !tab.keep && selection.get(tab.id) === tab.url).map((tab) => tab.id),
-      );
+      // いつも守るサイトも読み直す（確かめている間に、Webで守るサイトが増えた場合も閉じない）
+      const [latest, latestSites] = await Promise.all([
+        loadTabs(),
+        loadSettings()
+          .then((settings) => settings.protectedSites)
+          .catch(() => protectedSites),
+      ]);
+      setProtectedSites(latestSites);
+      const ids = closableDuplicates(latest.groups, latestSites)
+        .filter((tab) => selection.get(tab.id) === tab.url)
+        .map((tab) => tab.id);
 
       if (ids.length !== selection.size) {
         setSnapshot(latest);
@@ -205,7 +223,7 @@ function App() {
           <h2 id="tabs-heading">開いているタブ</h2>
           {!busy && domains.size === 0 && <p className="description">該当するタブはありません。</p>}
           {[...domains].map(([domain, tabs]) => {
-            const selectable = tabs.filter((tab) => duplicates.get(tab.id)?.keep === false);
+            const selectable = tabs.filter((tab) => closable.has(tab.id));
             const allSelected =
               selectable.length > 0 && selectable.every((tab) => selected.has(tab.id));
 
@@ -231,7 +249,7 @@ function App() {
                       <input
                         type="checkbox"
                         checked={selected.has(tab.id)}
-                        disabled={busy || duplicate?.keep !== false}
+                        disabled={busy || !closable.has(tab.id)}
                         onChange={(event) => toggleTabs([tab], event.currentTarget.checked)}
                       />
                       <span className="tile mint">
@@ -241,10 +259,14 @@ function App() {
                         <strong>{tab.title || tab.url}</strong>
                         <small>{tab.url}</small>
                       </span>
-                      {duplicate && (
-                        <span className={`badge ${duplicate.keep ? "mint" : "red"}`}>
-                          {duplicate.keep ? "残す" : "重複"}
-                        </span>
+                      {protectedIds.has(tab.id) ? (
+                        <span className="badge mint">守る</span>
+                      ) : (
+                        duplicate && (
+                          <span className={`badge ${duplicate.keep ? "mint" : "red"}`}>
+                            {duplicate.keep ? "残す" : "重複"}
+                          </span>
+                        )
                       )}
                       {unused.has(tab.id) && (
                         <span className="badge amber">{unusedDays}日以上未使用</span>
