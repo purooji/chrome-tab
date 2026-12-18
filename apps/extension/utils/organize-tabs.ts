@@ -1,4 +1,4 @@
-import { type BrowserTab, type ClosedTab, isAllowedTabUrl } from "@tab-tidy/shared";
+import { type BrowserTab, type ClosedTab, isAllowedTabUrl, isSamePage } from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
 import { organizeSimilarTabs } from "./group-similar-tabs";
 import { reopenTabs, snapshotTabs } from "./reopen-tabs";
@@ -40,24 +40,41 @@ export async function listOpenTabs(
     });
 }
 
+/** Webが閉じてほしいタブ（一覧で見たときのURLつき） */
+export type CloseTarget = { id: number; url: string };
+
+export type CloseResult = {
+  /** 閉じたタブ（「元に戻す」で開き直すための情報） */
+  closed: ClosedTab[];
+  /** 一覧で見たときからページが変わっていたので、閉じなかったタブの数 */
+  skipped: number;
+};
+
 /**
  * 選んだタブを閉じ、「元に戻す」で開き直すための情報を返す。
- * このウィンドウに無いタブ・設定ページ自身・ピン留めのタブは閉じない
+ * このウィンドウに無いタブ・設定ページ自身・ピン留めのタブは閉じない。
+ * Webが一覧で見たときからページが変わったタブ（URLが違う）も閉じずに残す（#88）
  */
 export async function closeOpenTabs(
   api: OrganizeTabsApi,
   requester: RequesterTab,
-  tabIds: readonly number[],
-): Promise<ClosedTab[]> {
-  const wanted = new Set(tabIds);
+  targets: readonly CloseTarget[],
+): Promise<CloseResult> {
+  const seenUrls = new Map(targets.map((target) => [target.id, target.url]));
   const tabs = await api.tabs.query({ windowId: requester.windowId });
-  const closing = tabs.filter(
-    (tab) => tab.id !== undefined && tab.id !== requester.id && !tab.pinned && wanted.has(tab.id),
+  const candidates = tabs.filter(
+    (tab) => tab.id !== undefined && tab.id !== requester.id && !tab.pinned && seenUrls.has(tab.id),
   );
-  if (closing.length === 0) return [];
+  const closing = candidates.filter((tab) => {
+    const url = tab.url || tab.pendingUrl;
+    const seenUrl = tab.id === undefined ? undefined : seenUrls.get(tab.id);
+    return url !== undefined && seenUrl !== undefined && isSamePage(url, seenUrl);
+  });
+  const skipped = candidates.length - closing.length;
+  if (closing.length === 0) return { closed: [], skipped };
   const closed = snapshotTabs(closing);
   await api.tabs.remove(closing.flatMap((tab) => (tab.id === undefined ? [] : [tab.id])));
-  return closed;
+  return { closed, skipped };
 }
 
 /** 閉じたタブを開き直す。開けるのは、このウィンドウの http / https のページだけ */

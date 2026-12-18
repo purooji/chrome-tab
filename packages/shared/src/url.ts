@@ -32,6 +32,15 @@ export function normalizeUrl(url: string): string {
 }
 
 /**
+ * 同じページか。`#` から後ろ（ページ内の移動）の違いは無視し、ほかは重複の判定（normalizeUrl）と同じに比べる。
+ * Webのタブの整理で、一覧を見たあとにタブのページが変わっていないかを確かめるのに使う（#88）
+ */
+export function isSamePage(a: string, b: string): boolean {
+  const withoutHash = (url: string) => normalizeUrl(url.split("#")[0] ?? url);
+  return withoutHash(a) === withoutHash(b);
+}
+
+/**
  * 「同じ作業のタブ」とみなす単位。ホスト名＋パスの先頭1階層（例：`github.com/purooji`）。
  * パスが無ければホスト名のみ。URLとして解釈できなければ null。
  */
