@@ -99,6 +99,7 @@ describe("fetchExtensionSettings", () => {
       unusedTabDays: 14,
       protectedSites: [],
       groupSimilarTabs: false,
+      viewMinutes: 1,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-settings" });
   });
@@ -117,16 +118,19 @@ describe("updateExtensionSettings", () => {
   it("変える項目を送り、保存後の設定を受け取る", async () => {
     const runtime = stubRuntime(() => ({
       ok: true,
-      settings: { unusedTabDays: 3, protectedSites: [], groupSimilarTabs: true },
+      settings: { unusedTabDays: 3, protectedSites: [], groupSimilarTabs: true, viewMinutes: 1 },
     }));
-    await expect(updateExtensionSettings({ groupSimilarTabs: true })).resolves.toEqual({
+    await expect(
+      updateExtensionSettings({ groupSimilarTabs: true, viewMinutes: 1 }),
+    ).resolves.toEqual({
       unusedTabDays: 3,
       protectedSites: [],
       groupSimilarTabs: true,
+      viewMinutes: 1,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
       type: "update-settings",
-      settings: { groupSimilarTabs: true },
+      settings: { groupSimilarTabs: true, viewMinutes: 1 },
     });
   });
 

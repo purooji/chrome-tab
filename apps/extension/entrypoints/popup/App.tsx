@@ -30,6 +30,7 @@ import {
   selectReviewCandidates,
   type TabReview,
 } from "../../utils/tab-review";
+import { viewAwareTabsApi } from "../../utils/view-time";
 import { settingsPageUrl } from "../../utils/web-app-origins";
 import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
@@ -49,9 +50,18 @@ type TabSummary = {
   tabCount: number;
 };
 
+/** 一般設定の「『見た』とみなす表示時間」。押したときに読み直す */
+const loadViewMinutes = async () => (await loadSettings()).viewMinutes;
+
+/**
+ * タブを探す・閉じるAPI。lastAccessed は、一般設定の時間以上表示したときの時刻に置き換わる（#94）。
+ * 「未使用を削除」の候補・件数・閉じる直前の確かめ直しで同じ時刻を使う
+ */
+const reviewTabsApi = viewAwareTabsApi(browser, loadViewMinutes);
+
 async function currentWindowTabs(): Promise<Tab[]> {
   const { id: windowId } = await browser.windows.getCurrent();
-  return windowId === undefined ? [] : browser.tabs.query({ windowId });
+  return windowId === undefined ? [] : reviewTabsApi.tabs.query({ windowId });
 }
 
 /** 「設定ページを開く」などで、Webの設定ページを新しいタブで開いてポップアップを閉じる */
@@ -281,7 +291,7 @@ export default function App() {
       // 一般設定で変えたばかりかもしれないので、日数・守るサイトは押したときに読み直す
       const { unusedTabDays, protectedSites } = await loadSettings();
       const candidates = await findReviewCandidates(
-        browser,
+        reviewTabsApi,
         kind,
         now,
         unusedTabDays,
@@ -325,7 +335,7 @@ export default function App() {
       const closed = snapshotTabs(
         before.filter((tab) => tab.id !== undefined && selectedIds.has(tab.id)),
       );
-      const result = await closeReviewedTabs(browser, review, selectedIds, Date.now());
+      const result = await closeReviewedTabs(reviewTabsApi, review, selectedIds, Date.now());
       if (result.status === "changed") {
         const { candidates } = result.review;
         setReview(candidates.length ? result.review : null);
