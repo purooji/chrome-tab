@@ -20,7 +20,7 @@
 - タブの整理：このウィンドウの開いているタブを見て、重複タブ・見ていないタブを閉じる、似たタブを並べる。いつも守るサイトを登録すると、そのサイトのタブはどこからも閉じない
 - 一般設定：見ていないタブとみなす日数、「見た」とみなす表示時間、同じサイトをグループにまとめるか
 
-Webの設定ページは、拡張機能と `externally_connectable` のメッセージでやりとりする。Chromeウェブストアに出す版（`pnpm zip:store`）では、Webアプリを公開するまでWebと連携する機能（ログイン・プリセットなど）を隠している（`docs/release.md`）。
+Webの設定ページは、拡張機能と `externally_connectable` のメッセージでやりとりする。Chromeウェブストアに出す版（`pnpm zip:store`）は、公開したWebアプリ（https://chrome-tab-psi.vercel.app ）とつながる（`docs/release.md`）。
 
 ## 技術スタック
 
