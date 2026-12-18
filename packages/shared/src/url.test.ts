@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProtectedSite, normalizeUrl, siteOf, toGroupKey } from "./url";
+import { isProtectedSite, isSamePage, normalizeUrl, siteOf, toGroupKey } from "./url";
 
 describe("normalizeUrl", () => {
   it.each([
@@ -52,5 +52,17 @@ describe("isProtectedSite", () => {
     expect(isProtectedSite("https://www.mail.google.com/", ["mail.google.com"])).toBe(true);
     expect(isProtectedSite("https://google.com/", ["mail.google.com"])).toBe(false);
     expect(isProtectedSite("https://mail.google.com/", ["google.com"])).toBe(false);
+  });
+});
+
+describe("isSamePage", () => {
+  it("# から後ろの違いは同じページとみなす", () => {
+    expect(isSamePage("https://a.example/doc#top", "https://a.example/doc#section")).toBe(true);
+    expect(isSamePage("https://a.example/doc", "https://a.example/doc/#x")).toBe(true);
+  });
+
+  it("パスやクエリが違えば別のページ", () => {
+    expect(isSamePage("https://a.example/doc", "https://a.example/other")).toBe(false);
+    expect(isSamePage("https://a.example/doc?id=1", "https://a.example/doc?id=2")).toBe(false);
   });
 });

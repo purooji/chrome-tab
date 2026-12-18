@@ -66,14 +66,16 @@ export function OrganizePage({ view }: OrganizePageProps) {
 
   const handleClose = (ids: string[]) =>
     run(async () => {
-      const count = await organizeActions.closeTabs(ids);
+      const { closed, skipped } = await organizeActions.closeTabs(ids);
+      // 一覧を見たあとにページが変わったタブは、拡張機能が閉じずに残す（#88）
+      const skippedNote = skipped ? `ページが変わった${skipped}件は閉じませんでした` : "";
       setToast(
-        count
+        closed
           ? {
-              message: `${count}件のタブを閉じました`,
+              message: `${closed}件のタブを閉じました${skippedNote ? `（${skippedNote}）` : ""}`,
               action: { label: "元に戻す", onClick: () => void undo() },
             }
-          : { message: "閉じられるタブはありませんでした" },
+          : { message: skippedNote || "閉じられるタブはありませんでした" },
       );
     }, "タブを閉じられませんでした");
 
