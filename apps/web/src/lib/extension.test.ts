@@ -170,10 +170,22 @@ describe("タブの整理", () => {
     await expect(fetchOpenTabs()).resolves.toBeNull();
   });
 
-  it("閉じるタブのIDを送り、開き直すための情報を受け取る", async () => {
-    const runtime = stubRuntime(() => ({ ok: true, closed: [closed] }));
-    await expect(closeBrowserTabs([2])).resolves.toEqual([closed]);
-    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "close-tabs", tabIds: [2] });
+  it("閉じるタブのIDとURLを送り、開き直すための情報と閉じなかった数を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, closed: [closed], skipped: 1 }));
+    const tabs = [
+      { id: 2, url: "https://a.example/" },
+      { id: 3, url: "https://b.example/" },
+    ];
+    await expect(closeBrowserTabs(tabs)).resolves.toEqual({ closed: [closed], skipped: 1 });
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "close-tabs", tabs });
+  });
+
+  it("閉じなかった数が無い返事（古い拡張機能）は 0 とみなす", async () => {
+    stubRuntime(() => ({ ok: true, closed: [closed] }));
+    await expect(closeBrowserTabs([{ id: 2, url: "https://a.example/" }])).resolves.toEqual({
+      closed: [closed],
+      skipped: 0,
+    });
   });
 
   it("開き直す・並べ替える・切り替えるを頼む", async () => {
@@ -190,7 +202,9 @@ describe("タブの整理", () => {
 
   it("拡張機能がエラーを返したら、そのメッセージで失敗する", async () => {
     stubRuntime(() => ({ ok: false, error: "タブを閉じられませんでした" }));
-    await expect(closeBrowserTabs([2])).rejects.toThrow("タブを閉じられませんでした");
+    await expect(closeBrowserTabs([{ id: 2, url: "https://a.example/" }])).rejects.toThrow(
+      "タブを閉じられませんでした",
+    );
   });
 
   it("拡張機能に接続できなければ失敗する", async () => {

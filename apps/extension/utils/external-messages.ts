@@ -70,7 +70,7 @@ async function handleTabRequest(
       return { ok: true, tabs, unusedTabDays, protectedSites };
     }
     case "close-tabs":
-      return { ok: true, closed: await closeOpenTabs(api, requester, request.tabIds) };
+      return { ok: true, ...(await closeOpenTabs(api, requester, request.tabs)) };
     case "reopen-tabs":
       await reopenClosedTabs(api, requester, request.tabs);
       return { ok: true };

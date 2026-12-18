@@ -35,6 +35,11 @@ function tab(id: number, index: number, extra: Partial<FakeTab> = {}): FakeTab {
   };
 }
 
+/** Webが一覧で見たときのタブ（tab() と同じURL） */
+function seen(id: number) {
+  return { id, url: `https://site${id}.example/` };
+}
+
 /** 指定したタブがあるウィンドウの、タブのAPIのモック */
 function fakeApi(tabs: FakeTab[]) {
   let nextId = 100;
@@ -78,11 +83,27 @@ describe("listOpenTabs", () => {
 describe("closeOpenTabs", () => {
   it("選んだタブを閉じ、開き直すための情報を返す", async () => {
     const { api, typed } = fakeApi([tab(1, 0), tab(2, 1), tab(3, 2, { groupId: 5 })]);
-    expect(await closeOpenTabs(typed, REQUESTER, [2, 3])).toEqual([
-      { url: "https://site2.example/", windowId: 10, index: 1, groupId: -1 },
-      { url: "https://site3.example/", windowId: 10, index: 2, groupId: 5 },
-    ]);
+    expect(await closeOpenTabs(typed, REQUESTER, [seen(2), seen(3)])).toEqual({
+      closed: [
+        { url: "https://site2.example/", windowId: 10, index: 1, groupId: -1 },
+        { url: "https://site3.example/", windowId: 10, index: 2, groupId: 5 },
+      ],
+      skipped: 0,
+    });
     expect(api.tabs.remove).toHaveBeenCalledWith([2, 3]);
+  });
+
+  it("一覧で見たときからページが変わったタブは閉じずに、数を返す（#88）", async () => {
+    const { api, typed } = fakeApi([
+      tab(2, 1, { url: "https://site2.example/other" }),
+      tab(3, 2, { url: "https://site3.example/#section" }),
+    ]);
+    expect(await closeOpenTabs(typed, REQUESTER, [seen(2), seen(3)])).toEqual({
+      // `#` から後ろの違い（ページ内の移動）は、同じページとみなして閉じる
+      closed: [{ url: "https://site3.example/#section", windowId: 10, index: 2, groupId: -1 }],
+      skipped: 1,
+    });
+    expect(api.tabs.remove).toHaveBeenCalledWith([3]);
   });
 
   it("設定ページ自身・ピン留め・別のウィンドウのタブは閉じない", async () => {
@@ -91,7 +112,10 @@ describe("closeOpenTabs", () => {
       tab(2, 1, { pinned: true }),
       tab(9, 0, { windowId: 99 }),
     ]);
-    expect(await closeOpenTabs(typed, REQUESTER, [1, 2, 9])).toEqual([]);
+    expect(await closeOpenTabs(typed, REQUESTER, [seen(1), seen(2), seen(9)])).toEqual({
+      closed: [],
+      skipped: 0,
+    });
     expect(api.tabs.remove).not.toHaveBeenCalled();
   });
 });
