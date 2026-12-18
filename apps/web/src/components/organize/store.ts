@@ -143,20 +143,32 @@ async function saveProtectedSites(next: string[]): Promise<void> {
   }
 }
 
-/** ページのタブID（文字列）を、拡張機能のタブID（数値）に戻す */
-function toTabIds(ids: readonly string[]): number[] {
-  return ids.map(Number).filter(Number.isInteger);
+/**
+ * 閉じるタブを、拡張機能に送る形にする。ページのタブID（文字列）は拡張機能のタブID（数値）に戻し、
+ * 一覧で見たときのURLを付ける（ページが変わったタブを、拡張機能が閉じないでおけるように。#88）
+ */
+function toCloseTargets(ids: readonly string[]): { id: number; url: string }[] {
+  const wanted = new Set(ids);
+  return state.tabs
+    .filter((tab) => wanted.has(tab.id))
+    .map((tab) => ({ id: Number(tab.id), url: tab.url }))
+    .filter((target) => Number.isInteger(target.id));
 }
+
+/** 閉じた結果。closed は閉じた数、skipped はページが変わっていたので閉じなかった数 */
+export type CloseTabsOutcome = { closed: number; skipped: number };
 
 export const organizeActions = {
   reload: load,
 
-  /** タブを閉じる。閉じたタブを「元に戻す」用に覚えておく。閉じた数を返す */
-  async closeTabs(ids: readonly string[]): Promise<number> {
+  /** タブを閉じる。閉じたタブを「元に戻す」用に覚えておく。閉じた数と、閉じなかった数を返す */
+  async closeTabs(ids: readonly string[]): Promise<CloseTabsOutcome> {
+    const targets = toCloseTargets(ids);
+    if (targets.length === 0) return { closed: 0, skipped: 0 };
     try {
-      const closed = await closeBrowserTabs(toTabIds(ids));
+      const { closed, skipped } = await closeBrowserTabs(targets);
       setState({ undoTabs: closed.length ? closed : state.undoTabs });
-      return closed.length;
+      return { closed: closed.length, skipped };
     } finally {
       await load();
     }

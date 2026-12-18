@@ -31,9 +31,16 @@ const MAX_TABS = 1000;
 
 export const getOpenTabsRequestSchema = z.object({ type: z.literal("get-open-tabs") });
 
+/**
+ * 閉じるタブ。一覧で見たときのURLも送り、拡張機能はページが変わっていないタブだけを閉じる（#88）。
+ * 一覧を読み込んでから「閉じる」を押すまでに、そのタブで別のページを開いていることがあるため
+ */
 export const closeTabsRequestSchema = z.object({
   type: z.literal("close-tabs"),
-  tabIds: z.array(z.number().int()).min(1).max(MAX_TABS),
+  tabs: z
+    .array(z.object({ id: z.number().int(), url: z.string() }))
+    .min(1)
+    .max(MAX_TABS),
 });
 
 export const reopenTabsRequestSchema = z.object({
@@ -67,9 +74,13 @@ export const openTabsResponseSchema = z.discriminatedUnion("ok", [
   errorResponseSchema,
 ]);
 
-/** 閉じたタブ（開き直す用） */
+/** 閉じたタブ（開き直す用）と、ページが変わっていたので閉じなかったタブの数 */
 export const closeTabsResponseSchema = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), closed: z.array(closedTabSchema) }),
+  z.object({
+    ok: z.literal(true),
+    closed: z.array(closedTabSchema),
+    skipped: z.number().int().min(0).default(0),
+  }),
   errorResponseSchema,
 ]);
 

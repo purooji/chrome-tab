@@ -68,4 +68,4 @@ export {
   type UpdateSettingsRequest,
   updateSettingsRequestSchema,
 } from "./settings";
-export { isProtectedSite, normalizeUrl, siteOf, toGroupKey } from "./url";
+export { isProtectedSite, isSamePage, normalizeUrl, siteOf, toGroupKey } from "./url";
