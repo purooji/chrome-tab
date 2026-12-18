@@ -56,6 +56,7 @@ export {
 export {
   DEFAULT_EXTENSION_SETTINGS,
   DEFAULT_UNUSED_TAB_DAYS,
+  DEFAULT_VIEW_MINUTES,
   type ExtensionSettings,
   extensionSettingsSchema,
   type GetSettingsRequest,
@@ -67,5 +68,6 @@ export {
   UNUSED_TAB_DAY_OPTIONS,
   type UpdateSettingsRequest,
   updateSettingsRequestSchema,
+  VIEW_MINUTE_OPTIONS,
 } from "./settings";
 export { isProtectedSite, isSamePage, normalizeUrl, siteOf, toGroupKey } from "./url";

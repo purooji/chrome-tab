@@ -7,20 +7,37 @@ describe("parseExtensionSettings", () => {
     expect(parseExtensionSettings({ unusedTabDays: 14 })).toEqual({
       unusedTabDays: 14,
       protectedSites: [],
+      groupSimilarTabs: false,
+      viewMinutes: 1,
     });
     expect(
-      parseExtensionSettings({ unusedTabDays: 3, protectedSites: ["mail.google.com"] }),
-    ).toEqual({ unusedTabDays: 3, protectedSites: ["mail.google.com"] });
+      parseExtensionSettings({
+        unusedTabDays: 3,
+        protectedSites: ["mail.google.com"],
+        groupSimilarTabs: true,
+      }),
+    ).toEqual({
+      unusedTabDays: 3,
+      protectedSites: ["mail.google.com"],
+      groupSimilarTabs: true,
+      viewMinutes: 1,
+    });
   });
 
   it("壊れている項目だけ、はじめの値にする", () => {
-    expect(parseExtensionSettings({ unusedTabDays: 14, protectedSites: "x" })).toEqual({
+    expect(
+      parseExtensionSettings({ unusedTabDays: 14, protectedSites: "x", groupSimilarTabs: "yes" }),
+    ).toEqual({
       unusedTabDays: 14,
       protectedSites: [],
+      groupSimilarTabs: false,
+      viewMinutes: 1,
     });
     expect(parseExtensionSettings({ unusedTabDays: "7", protectedSites: ["a.example"] })).toEqual({
       unusedTabDays: 7,
       protectedSites: ["a.example"],
+      groupSimilarTabs: false,
+      viewMinutes: 1,
     });
   });
 
@@ -37,6 +54,15 @@ describe("externalRequestSchema（一般設定）", () => {
     expect(
       externalRequestSchema.safeParse({ type: "update-settings", settings: { unusedTabDays: 3 } })
         .success,
+    ).toBe(true);
+  });
+
+  it("グループにまとめる設定を変えるメッセージを受け付ける", () => {
+    expect(
+      externalRequestSchema.safeParse({
+        type: "update-settings",
+        settings: { groupSimilarTabs: true, viewMinutes: 1 },
+      }).success,
     ).toBe(true);
   });
 
