@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { browser } from "wxt/browser";
+import { SiteIcon } from "../../components/SiteIcon";
 import {
   type SearchableGroup,
   type SearchableTab,
@@ -44,47 +45,6 @@ async function loadOpenTabs(): Promise<OpenTabs> {
 /** 一覧に出すURL。https:// と末尾の / は省く */
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
-}
-
-/** ファビコンが無い・読めないときに出す、サイトの頭文字 */
-function siteInitial(url: string): string {
-  try {
-    return (
-      new URL(url).hostname
-        .replace(/^www\./, "")
-        .charAt(0)
-        .toUpperCase() || "?"
-    );
-  } catch {
-    return "?";
-  }
-}
-
-/** ポップアップから読めるファビコンだけを使う（chrome:// などは読めない） */
-function usableFavicon(url?: string): string | undefined {
-  return url && /^(https?:|data:image\/)/.test(url) ? url : undefined;
-}
-
-function SiteIcon({ result }: { result: TabSearchResult }) {
-  const [failed, setFailed] = useState(false);
-  const favicon = usableFavicon(result.favIconUrl);
-  if (favicon && !failed) {
-    return (
-      <img
-        className="search-favicon"
-        src={favicon}
-        alt=""
-        width={18}
-        height={18}
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-  return (
-    <span className="search-initial" aria-hidden="true">
-      {siteInitial(result.url)}
-    </span>
-  );
 }
 
 /**
@@ -228,7 +188,13 @@ export default function TabSearch({ onSearchingChange }: Props) {
                   onMouseEnter={() => setSelected(index)}
                   onClick={() => void openTab(result)}
                 >
-                  <SiteIcon result={result} />
+                  <SiteIcon
+                    url={result.url}
+                    favIconUrl={result.favIconUrl}
+                    imageClassName="search-favicon"
+                    initialClassName="search-initial"
+                    size={18}
+                  />
                   <span className="search-text">
                     <strong>{result.title}</strong>
                     <span className="search-url">{shortUrl(result.url)}</span>

@@ -40,7 +40,7 @@ function TabRow({ tab, now, protectedBySite, busy, onProtectSite, onOpen }: RowP
         protectedBySite ? "bg-brand-soft/40" : "bg-white"
       }`}
     >
-      <PresetSiteIcon host={host} />
+      <PresetSiteIcon host={host} faviconUrl={tab.favIconUrl} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-ink">{tab.title}</p>
         <p className="truncate text-[13px] text-muted">{tab.url.replace(/^https?:\/\//, "")}</p>

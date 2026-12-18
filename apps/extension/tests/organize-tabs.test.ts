@@ -17,6 +17,7 @@ type FakeTab = {
   pinned: boolean;
   groupId: number;
   lastAccessed?: number;
+  favIconUrl?: string;
 };
 
 const REQUESTER = { id: 1, windowId: 10 };
@@ -77,6 +78,16 @@ describe("listOpenTabs", () => {
     expect(await listOpenTabs(typed, REQUESTER)).toEqual([
       expect.objectContaining({ id: 2, title: "https://site2.example/" }),
     ]);
+  });
+
+  it("使えるファビコンだけを渡す（chrome:// などは渡さない）", async () => {
+    const { typed } = fakeApi([
+      tab(2, 1, { favIconUrl: "https://site2.example/favicon.ico" }),
+      tab(3, 2, { favIconUrl: "chrome://theme/IDR_EXTENSIONS_FAVICON" }),
+    ]);
+    const [withIcon, withoutIcon] = await listOpenTabs(typed, REQUESTER);
+    expect(withIcon?.favIconUrl).toBe("https://site2.example/favicon.ico");
+    expect(withoutIcon).not.toHaveProperty("favIconUrl");
   });
 });
 

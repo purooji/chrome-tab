@@ -7,6 +7,8 @@ export type OpenTab = {
   lastViewedAt: number;
   /** ピン留めのタブ。整理しても閉じない */
   pinned?: boolean;
+  /** サイトのファビコン（#102）。無いときは頭文字を出す */
+  favIconUrl?: string;
 };
 
 /** 同じページが2つ以上開いているときの、そのページのまとまり */
