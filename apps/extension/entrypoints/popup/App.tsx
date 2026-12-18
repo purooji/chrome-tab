@@ -430,6 +430,7 @@ export default function App() {
 
       {review && (
         <DuplicateReviewDialog
+          kind={review.kind}
           candidates={review.candidates}
           now={reviewedAt}
           selectedIds={selectedIds}
