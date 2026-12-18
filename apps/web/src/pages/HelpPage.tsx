@@ -1,4 +1,13 @@
-import { ArrowRight, FolderPlus, Layers, LayoutGrid, type LucideIcon, Shield } from "lucide-react";
+import {
+  ArrowRight,
+  FolderPlus,
+  Layers,
+  LayoutGrid,
+  type LucideIcon,
+  Search,
+  Shield,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 type Step = {
@@ -36,7 +45,7 @@ const questions: Question[] = [
     question: "「見ていないタブ」はどう数えるの？",
     answer: (
       <>
-        最後に画面に表示してからの日数で数えます。何日で「見ていないタブ」に入れるかは、
+        最後に「見た」ときからの日数で数えます。タブを切り替えるときに通り過ぎただけでは「見た」にならず、決めた時間（はじめは1分）以上画面に表示したときだけ「見た」と数えます。何日で「見ていないタブ」に入れるか、何分表示したら「見た」とするかは、
         <a href="#settings" className="font-bold text-brand underline-offset-2 hover:underline">
           一般設定
         </a>
@@ -50,7 +59,30 @@ const questions: Question[] = [
       <>
         タブの整理の「開いているタブ」で
         <Shield size={14} aria-hidden="true" className="mx-0.5 inline align-[-2px]" />
-        「守る」を押すと、整理しても閉じなくなります。
+        「守る」を押すと、そのサイトを「いつも守るサイト」として覚えます。守ったサイトのタブは、タブの整理でも、ポップアップやサイドパネルの整理でも閉じません。守るのをやめるときは、「いつも守るサイト」の一覧で
+        <X size={14} aria-hidden="true" className="mx-0.5 inline align-[-2px]" />
+        を押します。
+      </>
+    ),
+  },
+  {
+    question: "開いているタブを探すには？",
+    answer: (
+      <>
+        ポップアップの
+        <Search size={14} aria-hidden="true" className="mx-0.5 inline align-[-2px]" />
+        検索欄に入力します。タイトルやURLのほか、「スライド」「スプシ」のようなサービス名や、タブグループの名前でも探せます。ひらがな・カタカナや全角・半角の違いは気にしなくて大丈夫です。
+      </>
+    ),
+  },
+  {
+    question: "似たタブをグループにまとめたい",
+    answer: (
+      <>
+        <a href="#settings" className="font-bold text-brand underline-offset-2 hover:underline">
+          一般設定
+        </a>
+        で「同じサイトをグループにまとめる」をオンにすると、ポップアップの「整理する」やタブの整理の「似たタブを並べる」で、同じサイトのタブがグループにまとまります。
       </>
     ),
   },
