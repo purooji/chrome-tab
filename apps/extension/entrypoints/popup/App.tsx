@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { type Browser, browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
+import { needsSimilarTabOrganize, organizeSimilarTabs } from "../../utils/group-similar-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
@@ -21,7 +22,6 @@ import { WEB_FEATURES_ENABLED } from "../../utils/release";
 import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
-import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
 import {
   closeReviewedTabs,
@@ -129,7 +129,7 @@ export default function App() {
 
   const refreshSummary = useCallback(async () => {
     try {
-      const [tabs, { unusedTabDays, protectedSites }] = await Promise.all([
+      const [tabs, { unusedTabDays, protectedSites, groupSimilarTabs }] = await Promise.all([
         currentWindowTabs(),
         loadSettings(),
       ]);
@@ -138,7 +138,7 @@ export default function App() {
       const count = (kind: ReviewKind) =>
         selectReviewCandidates(tabs, kind, now, unusedTabDays, protectedSites).length;
       setSummary({
-        canSort: needsSimilarTabSort(tabs),
+        canSort: needsSimilarTabOrganize(tabs, groupSimilarTabs),
         duplicateCount: count("duplicates"),
         unusedCount: count("unused"),
         unusedDays: unusedTabDays,
@@ -252,8 +252,12 @@ export default function App() {
       if (windowId === undefined) {
         throw new Error("ウィンドウを取得できませんでした");
       }
-      await sortSimilarTabs(browser, windowId);
-      setToast({ message: "似たタブを並べました" });
+      // 一般設定で変えたばかりかもしれないので、押したときに読み直す
+      const { groupSimilarTabs } = await loadSettings();
+      const groups = await organizeSimilarTabs(browser, windowId, groupSimilarTabs);
+      setToast({
+        message: groups ? "似たタブを並べて、サイトごとにまとめました" : "似たタブを並べました",
+      });
     } catch (error) {
       console.error(error);
       setActionMessage("タブを並べ替えられませんでした。もう一度お試しください。");

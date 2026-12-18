@@ -17,10 +17,15 @@ const unusedTabDaysSchema = z.number().int().min(1).max(365);
 /** いつも守るサイト（ドメイン。www. は付けない）。ここのサイトのタブは、整理しても閉じない（#85） */
 const protectedSitesSchema = z.array(z.string().min(1).max(253)).max(MAX_PROTECTED_SITES);
 
+/** 似たタブを並べるとき、同じサイトのタブをタブグループにまとめるか（#92） */
+const groupSimilarTabsSchema = z.boolean();
+
 export const extensionSettingsSchema = z.object({
   unusedTabDays: unusedTabDaysSchema,
   // 守るサイトが無かったころの拡張機能の応答も読めるよう、無ければ空にする
   protectedSites: protectedSitesSchema.default([]),
+  // この設定が無かったころの拡張機能の応答も読めるよう、無ければオフにする
+  groupSimilarTabs: groupSimilarTabsSchema.default(false),
 });
 
 export type ExtensionSettings = z.infer<typeof extensionSettingsSchema>;
@@ -28,6 +33,7 @@ export type ExtensionSettings = z.infer<typeof extensionSettingsSchema>;
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   unusedTabDays: DEFAULT_UNUSED_TAB_DAYS,
   protectedSites: [],
+  groupSimilarTabs: false,
 };
 
 /** 保存された値を読む。壊れている・古い形の項目は、その項目だけはじめの値にする */
@@ -36,9 +42,11 @@ export function parseExtensionSettings(value: unknown): ExtensionSettings {
     typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
   const days = unusedTabDaysSchema.safeParse(stored.unusedTabDays);
   const sites = protectedSitesSchema.safeParse(stored.protectedSites);
+  const group = groupSimilarTabsSchema.safeParse(stored.groupSimilarTabs);
   return {
     unusedTabDays: days.success ? days.data : DEFAULT_EXTENSION_SETTINGS.unusedTabDays,
     protectedSites: sites.success ? sites.data : DEFAULT_EXTENSION_SETTINGS.protectedSites,
+    groupSimilarTabs: group.success ? group.data : DEFAULT_EXTENSION_SETTINGS.groupSimilarTabs,
   };
 }
 
@@ -52,6 +60,7 @@ export const updateSettingsRequestSchema = z.object({
   settings: z.object({
     unusedTabDays: unusedTabDaysSchema.optional(),
     protectedSites: protectedSitesSchema.optional(),
+    groupSimilarTabs: groupSimilarTabsSchema.optional(),
   }),
 });
 

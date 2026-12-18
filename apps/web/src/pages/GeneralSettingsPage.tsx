@@ -33,14 +33,16 @@ export function GeneralSettingsPage() {
     };
   }, []);
 
-  const handleUnusedDaysChange = async (unusedTabDays: number) => {
+  /** 設定を変える。すぐに画面に出し、保存に失敗したら元に戻す */
+  const handleChange = async (
+    patch: Partial<Pick<ExtensionSettings, "unusedTabDays" | "groupSimilarTabs">>,
+  ) => {
     if (load.status !== "ready") return;
     const previous = load.settings;
-    // すぐに画面に出し、保存に失敗したら元に戻す
-    setLoad({ status: "ready", settings: { ...previous, unusedTabDays } });
+    setLoad({ status: "ready", settings: { ...previous, ...patch } });
     setSave({ status: "saving" });
     try {
-      const settings = await updateExtensionSettings({ unusedTabDays });
+      const settings = await updateExtensionSettings(patch);
       setLoad({ status: "ready", settings });
       setSave({ status: "saved" });
     } catch (error) {
@@ -97,7 +99,7 @@ export function GeneralSettingsPage() {
                 label="見ていないタブとみなす日数"
                 value={String(ready ? load.settings.unusedTabDays : 7)}
                 disabled={!ready || save.status === "saving"}
-                onChange={(value) => void handleUnusedDaysChange(Number(value))}
+                onChange={(value) => void handleChange({ unusedTabDays: Number(value) })}
                 options={UNUSED_TAB_DAY_OPTIONS.map((days) => ({
                   value: String(days),
                   label: `${days}日`,
@@ -133,20 +135,15 @@ export function GeneralSettingsPage() {
         <SettingRow
           icon={<Layers size={18} aria-hidden="true" />}
           iconClassName="bg-brand-soft text-brand"
-          comingSoon
           title="似たタブを並べるとき、同じサイトをグループにまとめる"
-          description="オフにすると、グループは作らずに並べ替えだけをします。"
+          description="ポップアップの「整理する」と「タブの整理」の「似たタブを並べる」で使います。オフにすると、グループは作らずに並べ替えだけをします。"
           control={
-            <button
-              type="button"
-              role="switch"
-              aria-checked="false"
-              aria-label="同じサイトをグループにまとめる"
-              disabled
-              className="flex h-7 w-12 shrink-0 cursor-not-allowed items-center rounded-full bg-line p-1"
-            >
-              <span className="size-5 rounded-full bg-white shadow-sm" />
-            </button>
+            <Switch
+              label="同じサイトをグループにまとめる"
+              checked={ready && load.settings.groupSimilarTabs}
+              disabled={!ready || save.status === "saving"}
+              onChange={(checked) => void handleChange({ groupSimilarTabs: checked })}
+            />
           }
         />
       </ul>
@@ -227,5 +224,29 @@ function SelectBox({ label, value, options, disabled, onChange }: SelectBoxProps
         className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted"
       />
     </span>
+  );
+}
+
+type SwitchProps = {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+};
+
+/** オン・オフのスイッチ */
+function Switch({ label, checked, disabled, onChange }: SwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${checked ? "justify-end bg-brand" : "justify-start bg-line"}`}
+    >
+      <span className="size-5 rounded-full bg-white shadow-sm" />
+    </button>
   );
 }

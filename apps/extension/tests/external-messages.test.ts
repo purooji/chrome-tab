@@ -90,7 +90,7 @@ describe("handleExternalMessage", () => {
   it("一般設定を読む（保存前は、はじめの値）", async () => {
     expect(await handleExternalMessage({ type: "get-settings" }, WEB, db)).toEqual({
       ok: true,
-      settings: { unusedTabDays: 7, protectedSites: [] },
+      settings: { unusedTabDays: 7, protectedSites: [], groupSimilarTabs: false },
     });
   });
 
@@ -101,8 +101,15 @@ describe("handleExternalMessage", () => {
         WEB,
         db,
       ),
-    ).toEqual({ ok: true, settings: { unusedTabDays: 14, protectedSites: [] } });
-    expect(await loadSettings()).toEqual({ unusedTabDays: 14, protectedSites: [] });
+    ).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 14, protectedSites: [], groupSimilarTabs: false },
+    });
+    expect(await loadSettings()).toEqual({
+      unusedTabDays: 14,
+      protectedSites: [],
+      groupSimilarTabs: false,
+    });
   });
 
   it("いつも守るサイトを保存しても、日数はそのまま", async () => {
@@ -117,7 +124,23 @@ describe("handleExternalMessage", () => {
         WEB,
         db,
       ),
-    ).toEqual({ ok: true, settings: { unusedTabDays: 3, protectedSites: ["mail.google.com"] } });
+    ).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 3, protectedSites: ["mail.google.com"], groupSimilarTabs: false },
+    });
+  });
+
+  it("グループにまとめる設定を保存できる", async () => {
+    expect(
+      await handleExternalMessage(
+        { type: "update-settings", settings: { groupSimilarTabs: true } },
+        WEB,
+        db,
+      ),
+    ).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 7, protectedSites: [], groupSimilarTabs: true },
+    });
   });
 
   it.each([

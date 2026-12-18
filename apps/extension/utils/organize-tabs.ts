@@ -1,7 +1,7 @@
 import { type BrowserTab, type ClosedTab, isAllowedTabUrl } from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
+import { organizeSimilarTabs } from "./group-similar-tabs";
 import { reopenTabs, snapshotTabs } from "./reopen-tabs";
-import { sortSimilarTabs } from "./similar-tabs";
 
 // Webの設定ページの「タブの整理」から頼まれる、タブの操作（#83）。
 // 対象は設定ページを開いているウィンドウのタブだけにし、設定ページ自身は一覧にも閉じる対象にも入れない。
@@ -10,6 +10,8 @@ import { sortSimilarTabs } from "./similar-tabs";
 /** テストでモックできるよう、使うAPIだけを受け取る */
 export type OrganizeTabsApi = {
   tabs: Pick<typeof browser.tabs, "query" | "remove" | "move" | "create" | "group" | "update">;
+  /** タブグループに名前を付ける。tabGroups の権限が無い版では無い */
+  tabGroups?: Pick<typeof browser.tabGroups, "update">;
 };
 
 /** 頼んできた設定ページのタブ */
@@ -70,9 +72,16 @@ export async function reopenClosedTabs(
   await reopenTabs(api, allowed);
 }
 
-/** 設定ページのウィンドウの似たタブを並べ替える（ポップアップの「整理する」と同じ） */
-export async function sortOpenTabs(api: OrganizeTabsApi, requester: RequesterTab): Promise<void> {
-  await sortSimilarTabs(api, requester.windowId);
+/**
+ * 設定ページのウィンドウの似たタブを並べ替える（ポップアップの「整理する」と同じ）。
+ * group が true（一般設定でオン）なら、同じサイトのタブをグループにまとめる。作ったグループの数を返す
+ */
+export async function sortOpenTabs(
+  api: OrganizeTabsApi,
+  requester: RequesterTab,
+  group = false,
+): Promise<number> {
+  return organizeSimilarTabs(api, requester.windowId, group);
 }
 
 /** タブに切り替える。このウィンドウのタブだけ */
