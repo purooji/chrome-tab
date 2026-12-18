@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { findDuplicateTabs } from "../utils/duplicate-tabs";
-import { closableDuplicates, protectedTabIds } from "../utils/sidepanel-tabs";
+import {
+  closableDuplicates,
+  protectedTabIds,
+  reloadedProtectedSites,
+} from "../utils/sidepanel-tabs";
 
 function tab(id: number, url: string, index = id) {
   return { id, url, title: `タブ${id}`, index, active: false, pinned: false };
@@ -37,5 +41,28 @@ describe("protectedTabIds", () => {
         ["mail.google.com", "example.org"],
       ),
     ).toEqual(new Set([3, 4, 5]));
+  });
+});
+
+describe("reloadedProtectedSites", () => {
+  it("新しい設定が読めたら、新しい守るサイトを使う", () => {
+    expect(reloadedProtectedSites({ protectedSites: ["mail.google.com"] }, [])).toEqual([
+      "mail.google.com",
+    ]);
+  });
+
+  it("読めなかったら、今の守るサイトのまま", () => {
+    const current = ["example.org"];
+    expect(reloadedProtectedSites(null, current)).toBe(current);
+  });
+
+  it("新しく守るサイトになったタブは、閉じる候補から外れる", () => {
+    const groups = findDuplicateTabs(TABS);
+    const before = reloadedProtectedSites(null, []);
+    expect(closableDuplicates(groups, before).map((t) => t.id)).toEqual([2, 4]);
+
+    const after = reloadedProtectedSites({ protectedSites: ["mail.google.com"] }, before);
+    expect(closableDuplicates(groups, after).map((t) => t.id)).toEqual([2]);
+    expect(protectedTabIds(TABS, after)).toEqual(new Set([3, 4]));
   });
 });

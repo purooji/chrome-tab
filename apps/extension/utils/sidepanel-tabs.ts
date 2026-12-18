@@ -25,3 +25,14 @@ export function closableDuplicates(
     tabs.filter((tab) => !tab.keep && !isProtectedSite(tab.url, protectedSites)),
   );
 }
+
+/**
+ * 読み直した一般設定から、使う守るサイトを選ぶ（#100）。
+ * 読めなかったとき（null）は、画面に出している守るサイトをそのまま使う（閉じる直前の確かめ直しと同じ）
+ */
+export function reloadedProtectedSites(
+  settings: { protectedSites: readonly string[] } | null,
+  current: string[],
+): string[] {
+  return settings ? [...settings.protectedSites] : current;
+}
