@@ -17,7 +17,7 @@
 - v0.2.0 から、ストア版でもすべての機能を出す（#106）。
   - Webアプリの origin は `utils/web-app-origins.ts` の `PRODUCTION_WEB_APP_ORIGINS`。`externally_connectable` と、background で送信元を確かめるのに使う。
   - 開発用の origin（5173番）は開発ビルドにだけ入れる。ストア版に入れると、ユーザーが手元で動かした任意のViteアプリから閲覧の傾向を読めてしまうため。
-- 権限は `tabs`・`storage`・`alarms`・`sidePanel`・`tabGroups`・`identity`。
+- 権限は `tabs`・`storage`・`alarms`・`tabGroups`・`identity`。サイドパネルは使わないので `sidePanel` は要求しない（#109）。
 
 ### 新しい版を出す
 
@@ -41,7 +41,6 @@
   | `tabs`      | 開いているタブのURL・タイトル・最後に表示した時刻を読み、似たタブ・重複タブ・未使用のタブを見つけて、並べ替え・閉じるため |
   | `storage`   | 設定（未使用とみなす日数など）を端末内に保存するため                                                                      |
   | `alarms`    | 端末内の利用ログから、90日より前の記録を1日1回削除するため                                                                |
-  | `sidePanel` | 開いているタブの一覧をサイドパネルに表示するため                                                                          |
   | `tabGroups` | プリセットを開いたときに、タブグループにプリセットの名前を付けるため                                                      |
   | `identity`  | Googleアカウントでログインし、保存したプリセットを読むため                                                                |
 

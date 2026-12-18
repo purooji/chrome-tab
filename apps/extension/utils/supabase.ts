@@ -5,7 +5,7 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 // popupは閉じるたびにDOMが破棄されるため、localStorageではなくchrome.storage.localに
-// セッションを保存する（background/popup/sidepanel等どこからでも同じセッションを読める）
+// セッションを保存する（background・popup のどちらからでも同じセッションを読める）
 const chromeStorageAdapter = {
   getItem: async (key: string) => {
     const result = await browser.storage.local.get(key);

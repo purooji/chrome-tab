@@ -16,7 +16,7 @@ type Props = {
 
 /**
  * サイトのファビコン（#102）。無いとき・読み込めなかったときは、サイトの頭文字を出す。
- * ポップアップの検索・重複の確認と、サイドパネルの一覧で使う
+ * ポップアップの検索と、重複・未使用の確認で使う
  */
 export function SiteIcon({ url, favIconUrl, imageClassName, initialClassName, size }: Props) {
   const src = usableFaviconUrl(favIconUrl);

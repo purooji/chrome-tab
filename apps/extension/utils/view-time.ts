@@ -149,7 +149,7 @@ type ViewTimeBrowser = {
 
 /**
  * タブの一覧の lastAccessed を、保存してある「最後に見た時刻」に置き換える
- * （ポップアップ・サイドパネル・Webのタブの整理で使う）。読めなければ、そのまま返す
+ * （ポップアップ・Webのタブの整理で使う）。読めなければ、そのまま返す
  */
 export async function withViewTimes<T extends { id?: number; lastAccessed?: number }>(
   api: ViewTimeBrowser,
