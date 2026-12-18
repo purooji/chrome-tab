@@ -2,7 +2,7 @@ import { type ExtensionSettings, parseExtensionSettings } from "@tab-tidy/shared
 import { browser } from "wxt/browser";
 
 // 一般設定（#72）を拡張機能の中（chrome.storage.local）に保存する。
-// Webの設定ページから変え（external-messages.ts）、ポップアップ・サイドパネルが読む。
+// Webの設定ページから変え（external-messages.ts）、ポップアップが読む。
 
 const STORAGE_KEY = "settings";
 

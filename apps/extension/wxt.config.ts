@@ -29,7 +29,6 @@ export default defineConfig({
         "tabs",
         "storage",
         "alarms",
-        "sidePanel",
         // tabGroups：プリセットを開いたときにグループ名を付ける（tabGroups.update）。
         //   並べ替え・閉じたタブを戻すときの tabs.group / tabs.ungroup には不要
         // identity：Googleログイン（launchWebAuthFlow）
