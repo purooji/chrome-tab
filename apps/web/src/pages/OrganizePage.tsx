@@ -42,7 +42,7 @@ export function OrganizePage({ view }: OrganizePageProps) {
 
   const rules = { tabIds: protectedTabIds, sites: protectedSites };
   const isTabProtected = (tab: OpenTab) => isProtected(tab, rules);
-  const counts = countTabs(tabs, now, unusedTabDays);
+  const counts = countTabs(tabs, now, unusedTabDays, rules);
 
   /** 拡張機能への頼みごとを1つずつ行い、失敗したら通知を出す */
   const run = async (task: () => Promise<void>, failure: string) => {
@@ -82,6 +82,12 @@ export function OrganizePage({ view }: OrganizePageProps) {
       await organizeActions.sortSimilarTabs();
       setToast({ message: "似たタブを、サイトごとに並べ替えました" });
     }, "タブを並べ替えられませんでした");
+
+  const handleAddSite = (host: string) =>
+    run(() => organizeActions.addProtectedSite(host), "守るサイトを保存できませんでした");
+
+  const handleRemoveSite = (host: string) =>
+    run(() => organizeActions.removeProtectedSite(host), "守るサイトを保存できませんでした");
 
   const handleOpen = (tab: OpenTab) =>
     run(() => organizeActions.openTab(tab.id), "タブを開けませんでした");
@@ -142,8 +148,8 @@ export function OrganizePage({ view }: OrganizePageProps) {
             />
             <ProtectedSitesCard
               sites={protectedSites}
-              onAdd={organizeActions.addProtectedSite}
-              onRemove={organizeActions.removeProtectedSite}
+              onAdd={(host) => void handleAddSite(host)}
+              onRemove={(host) => void handleRemoveSite(host)}
             />
           </>
         ) : null}

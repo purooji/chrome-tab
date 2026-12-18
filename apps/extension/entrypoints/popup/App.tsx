@@ -14,7 +14,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { type Browser, browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
-import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
@@ -29,9 +28,9 @@ import {
   findReviewCandidates,
   REVIEW_NOUNS,
   type ReviewKind,
+  selectReviewCandidates,
   type TabReview,
 } from "../../utils/tab-review";
-import { findUnusedTabs } from "../../utils/unused-tabs";
 import { settingsPageUrl } from "../../utils/web-app-origins";
 import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
@@ -39,14 +38,6 @@ import PopupToast, { type PopupToastState } from "./PopupToast";
 import PresetPager, { PageArrows } from "./PresetPager";
 
 type Tab = Browser.tabs.Tab;
-
-/** 閉じる候補になる重複タブの数（「重複を削除」に出す） */
-function countDuplicateCandidates(tabs: readonly Tab[]): number {
-  return findDuplicateTabs(tabs).reduce(
-    (count, { tabs: group }) => count + group.filter((tab) => !tab.keep).length,
-    0,
-  );
-}
 
 /** 今のウィンドウのタブの様子。整理のボタンの表示に使う */
 type TabSummary = {
@@ -138,11 +129,18 @@ export default function App() {
 
   const refreshSummary = useCallback(async () => {
     try {
-      const [tabs, { unusedTabDays }] = await Promise.all([currentWindowTabs(), loadSettings()]);
+      const [tabs, { unusedTabDays, protectedSites }] = await Promise.all([
+        currentWindowTabs(),
+        loadSettings(),
+      ]);
+      const now = Date.now();
+      // 数は「重複を削除」「未使用を削除」で出す候補と同じ数え方にする（いつも守るサイトは数えない）
+      const count = (kind: ReviewKind) =>
+        selectReviewCandidates(tabs, kind, now, unusedTabDays, protectedSites).length;
       setSummary({
         canSort: needsSimilarTabSort(tabs),
-        duplicateCount: countDuplicateCandidates(tabs),
-        unusedCount: findUnusedTabs(tabs, Date.now(), unusedTabDays).length,
+        duplicateCount: count("duplicates"),
+        unusedCount: count("unused"),
         unusedDays: unusedTabDays,
         tabCount: tabs.length,
       });
@@ -274,11 +272,19 @@ export default function App() {
     setActionMessage(`${noun}を確認中…`);
     try {
       const now = Date.now();
-      // 一般設定で変えたばかりかもしれないので、日数は押したときに読み直す
-      const { unusedTabDays } = await loadSettings();
-      const candidates = await findReviewCandidates(browser, kind, now, unusedTabDays);
+      // 一般設定で変えたばかりかもしれないので、日数・守るサイトは押したときに読み直す
+      const { unusedTabDays, protectedSites } = await loadSettings();
+      const candidates = await findReviewCandidates(
+        browser,
+        kind,
+        now,
+        unusedTabDays,
+        protectedSites,
+      );
       setReviewedAt(now);
-      setReview(candidates.length ? { kind, candidates, unusedDays: unusedTabDays } : null);
+      setReview(
+        candidates.length ? { kind, candidates, unusedDays: unusedTabDays, protectedSites } : null,
+      );
       setSelectedIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {

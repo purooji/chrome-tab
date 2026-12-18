@@ -1,3 +1,4 @@
+import { isProtectedSite } from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
 import { findDuplicateTabs } from "./duplicate-tabs";
 import { findUnusedTabs } from "./unused-tabs";
@@ -19,6 +20,8 @@ export type TabReview = {
   candidates: ReviewCandidate[];
   /** 未使用とみなす日数（一般設定）。閉じる直前に集め直すときも同じ日数を使う */
   unusedDays?: number;
+  /** いつも守るサイト（一般設定）。閉じる直前に集め直すときも同じサイトを守る */
+  protectedSites?: readonly string[];
 };
 
 /** メッセージに使う、種類ごとの呼び名 */
@@ -32,20 +35,36 @@ export type TabReviewApi = {
   tabs: Pick<typeof browser.tabs, "query" | "remove">;
 };
 
+type ReviewableTab = Parameters<typeof findDuplicateTabs>[0][number] &
+  Parameters<typeof findUnusedTabs>[0][number];
+
+/** タブの一覧から、閉じる候補を選ぶ。いつも守るサイトのタブは候補に入れない（#85） */
+export function selectReviewCandidates(
+  tabs: readonly ReviewableTab[],
+  kind: ReviewKind,
+  now: number,
+  unusedDays?: number,
+  protectedSites: readonly string[] = [],
+): ReviewCandidate[] {
+  const candidates: ReviewCandidate[] =
+    kind === "unused"
+      ? findUnusedTabs(tabs, now, unusedDays)
+      : findDuplicateTabs(tabs).flatMap(({ tabs: group }) =>
+          group.filter((tab) => !tab.keep).map(({ id, url, title }) => ({ id, url, title })),
+        );
+  return candidates.filter(({ url }) => !isProtectedSite(url, protectedSites));
+}
+
 /** 今のウィンドウから、閉じる候補を集める */
 export async function findReviewCandidates(
   api: TabReviewApi,
   kind: ReviewKind,
   now: number,
   unusedDays?: number,
+  protectedSites: readonly string[] = [],
 ): Promise<ReviewCandidate[]> {
   const tabs = await api.tabs.query({ currentWindow: true });
-  if (kind === "unused") {
-    return findUnusedTabs(tabs, now, unusedDays);
-  }
-  return findDuplicateTabs(tabs).flatMap(({ tabs: group }) =>
-    group.filter((tab) => !tab.keep).map(({ id, url, title }) => ({ id, url, title })),
-  );
+  return selectReviewCandidates(tabs, kind, now, unusedDays, protectedSites);
 }
 
 export type CloseReviewedTabsResult =
@@ -69,7 +88,13 @@ export async function closeReviewedTabs(
     return { status: "closed", count: 0 };
   }
 
-  const latest = await findReviewCandidates(api, review.kind, now, review.unusedDays);
+  const latest = await findReviewCandidates(
+    api,
+    review.kind,
+    now,
+    review.unusedDays,
+    review.protectedSites,
+  );
   const latestUrls = new Map(latest.map(({ id, url }) => [id, url]));
   const stillEligible = selected.filter(({ id, url }) => latestUrls.get(id) === url);
   if (stillEligible.length !== selected.length) {

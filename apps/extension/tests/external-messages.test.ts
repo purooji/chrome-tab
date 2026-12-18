@@ -90,7 +90,7 @@ describe("handleExternalMessage", () => {
   it("一般設定を読む（保存前は、はじめの値）", async () => {
     expect(await handleExternalMessage({ type: "get-settings" }, WEB, db)).toEqual({
       ok: true,
-      settings: { unusedTabDays: 7 },
+      settings: { unusedTabDays: 7, protectedSites: [] },
     });
   });
 
@@ -101,8 +101,23 @@ describe("handleExternalMessage", () => {
         WEB,
         db,
       ),
-    ).toEqual({ ok: true, settings: { unusedTabDays: 14 } });
-    expect(await loadSettings()).toEqual({ unusedTabDays: 14 });
+    ).toEqual({ ok: true, settings: { unusedTabDays: 14, protectedSites: [] } });
+    expect(await loadSettings()).toEqual({ unusedTabDays: 14, protectedSites: [] });
+  });
+
+  it("いつも守るサイトを保存しても、日数はそのまま", async () => {
+    await handleExternalMessage(
+      { type: "update-settings", settings: { unusedTabDays: 3 } },
+      WEB,
+      db,
+    );
+    expect(
+      await handleExternalMessage(
+        { type: "update-settings", settings: { protectedSites: ["mail.google.com"] } },
+        WEB,
+        db,
+      ),
+    ).toEqual({ ok: true, settings: { unusedTabDays: 3, protectedSites: ["mail.google.com"] } });
   });
 
   it.each([
@@ -149,13 +164,14 @@ describe("handleExternalMessage", () => {
         },
       }) as unknown as OrganizeTabsApi;
 
-    it("開いているタブと、見ていないタブとみなす日数を返す", async () => {
+    it("開いているタブと、見ていないタブとみなす日数・守るサイトを返す", async () => {
       expect(
         await handleExternalMessage({ type: "get-open-tabs" }, FROM_TAB, db, tabsApi()),
       ).toEqual({
         ok: true,
         tabs: [{ id: 2, title: "A", url: "https://a.example/", lastAccessed: 5, pinned: false }],
         unusedTabDays: 7,
+        protectedSites: [],
       });
     });
 

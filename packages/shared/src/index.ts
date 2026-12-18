@@ -60,6 +60,7 @@ export {
   extensionSettingsSchema,
   type GetSettingsRequest,
   getSettingsRequestSchema,
+  MAX_PROTECTED_SITES,
   parseExtensionSettings,
   type SettingsResponse,
   settingsResponseSchema,
@@ -67,4 +68,4 @@ export {
   type UpdateSettingsRequest,
   updateSettingsRequestSchema,
 } from "./settings";
-export { normalizeUrl, toGroupKey } from "./url";
+export { isProtectedSite, normalizeUrl, siteOf, toGroupKey } from "./url";

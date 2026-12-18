@@ -45,3 +45,19 @@ export function toGroupKey(url: string): string | null {
   const firstSegment = parsed.pathname.split("/").find((segment) => segment !== "");
   return firstSegment ? `${parsed.hostname}/${firstSegment}` : parsed.hostname;
 }
+
+/** サイト（ドメイン）。www. は取る（例：`https://www.github.com/a` → `github.com`）。URLとして読めなければ null */
+export function siteOf(url: string): string | null {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 「いつも守るサイト」のタブか。ドメインが同じときだけ（mail.google.com を守っても google.com は守らない） */
+export function isProtectedSite(url: string, protectedSites: readonly string[]): boolean {
+  const site = siteOf(url);
+  return site !== null && protectedSites.includes(site);
+}
