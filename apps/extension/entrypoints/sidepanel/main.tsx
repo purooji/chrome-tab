@@ -1,36 +1,41 @@
-import { DEFAULT_VIEW_MINUTES } from "@tab-tidy/shared";
+import { DEFAULT_VIEW_MINUTES, type ExtensionSettings } from "@tab-tidy/shared";
 import { AppWindow, ArrowUpRight, Clock, Copy, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { loadSettings } from "../../utils/settings-store";
-import { closableDuplicates, protectedTabIds } from "../../utils/sidepanel-tabs";
+import {
+  closableDuplicates,
+  protectedTabIds,
+  reloadedProtectedSites,
+} from "../../utils/sidepanel-tabs";
 import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
 import { withViewTimes } from "../../utils/view-time";
 import "./style.css";
 
+/**
+ * 現在のウィンドウのタブと、一般設定を読む。
+ * 一般設定が読めなくてもタブ一覧は返す（settings は null。呼び出し側は表示中の値を使う）
+ */
 async function loadTabs() {
+  const settings = await loadSettings().catch(() => null);
   // ページ本文にはアクセスせず、現在のウィンドウのタブ情報で判定する。
   // 最後に見た時刻は、一般設定の時間以上表示したときの時刻にする（#94）
-  const viewMinutes = await loadSettings().then(
-    (settings) => settings.viewMinutes,
-    () => DEFAULT_VIEW_MINUTES,
-  );
   const openTabs = await withViewTimes(
     browser,
     await browser.tabs.query({ currentWindow: true }),
-    viewMinutes,
+    settings?.viewMinutes ?? DEFAULT_VIEW_MINUTES,
   );
   const tabs = openTabs.flatMap((tab) =>
     tab.id === undefined || !tab.url || tab.url === window.location.href
       ? []
       : [{ ...tab, id: tab.id, url: tab.url }],
   );
-  return { tabs, groups: findDuplicateTabs(tabs) };
+  return { snapshot: { tabs, groups: findDuplicateTabs(tabs) }, settings };
 }
 
-type Snapshot = Awaited<ReturnType<typeof loadTabs>>;
+type Snapshot = Awaited<ReturnType<typeof loadTabs>>["snapshot"];
 type Filter = "all" | "duplicates" | "unused";
 
 function getDomain(url: string) {
@@ -55,26 +60,30 @@ function App() {
   // 一般設定の「いつも守るサイト」。このサイトのタブは閉じる候補にしない
   const [protectedSites, setProtectedSites] = useState<string[]>([]);
 
+  /** 読み直した一般設定を画面に反映する。読めなかったとき（null）は、表示中の値のままにする */
+  const applySettings = useCallback((settings: ExtensionSettings | null) => {
+    if (!settings) return;
+    setUnusedDays(settings.unusedTabDays);
+    setProtectedSites((current) => reloadedProtectedSites(settings, current));
+  }, []);
+
+  // 開いたとき・「更新」を押したとき。タブと一緒に一般設定（守るサイト・日数）も読み直す（#100）
   const refresh = useCallback(async () => {
     setBusy(true);
     setSelected(new Map());
     try {
-      setSnapshot(await loadTabs());
+      const { snapshot, settings } = await loadTabs();
+      setSnapshot(snapshot);
+      applySettings(settings);
       setMessage("");
     } catch {
       setMessage("タブ一覧を取得できませんでした。");
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [applySettings]);
 
   useEffect(() => {
-    void loadSettings()
-      .then((settings) => {
-        setUnusedDays(settings.unusedTabDays);
-        setProtectedSites(settings.protectedSites);
-      })
-      .catch(() => {});
     void refresh();
     void browser.tabs
       .getCurrent()
@@ -128,12 +137,9 @@ function App() {
     try {
       // 選択後に URL が変わったタブや、閉じる候補から外れたタブを再確認する。
       // いつも守るサイトも読み直す（確かめている間に、Webで守るサイトが増えた場合も閉じない）
-      const [latest, latestSites] = await Promise.all([
-        loadTabs(),
-        loadSettings()
-          .then((settings) => settings.protectedSites)
-          .catch(() => protectedSites),
-      ]);
+      // 読めなければ、画面に出している守るサイトで確かめる
+      const { snapshot: latest, settings } = await loadTabs();
+      const latestSites = reloadedProtectedSites(settings, protectedSites);
       setProtectedSites(latestSites);
       const ids = closableDuplicates(latest.groups, latestSites)
         .filter((tab) => selection.get(tab.id) === tab.url)
@@ -146,7 +152,7 @@ function App() {
       }
 
       await browser.tabs.remove(ids);
-      setSnapshot(await loadTabs());
+      setSnapshot((await loadTabs()).snapshot);
       setMessage(`${ids.length}件のタブを閉じました。`);
     } catch {
       setMessage("操作を完了できませんでした。一覧を更新して確認してください。");
