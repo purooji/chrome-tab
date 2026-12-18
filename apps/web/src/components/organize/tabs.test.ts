@@ -8,6 +8,7 @@ import {
   formatLastViewed,
   groupBySite,
   isProtected,
+  protectableSiteOf,
   toSiteHost,
 } from "./tabs";
 import type { OpenTab } from "./types";
@@ -75,10 +76,10 @@ describe("groupBySite", () => {
 
 describe("isProtected", () => {
   const t = tab("m", "https://mail.google.com/mail/u/0", 0);
-  it("守るを押したタブと、いつも守るサイトのタブは守られる", () => {
-    expect(isProtected(t, { tabIds: new Set(["m"]), sites: [] })).toBe(true);
-    expect(isProtected(t, { tabIds: new Set(), sites: ["mail.google.com"] })).toBe(true);
-    expect(isProtected(t, { tabIds: new Set(), sites: ["google.com"] })).toBe(false);
+  it("いつも守るサイトのタブは守られる（同じドメインのときだけ）", () => {
+    expect(isProtected(t, { sites: ["mail.google.com"] })).toBe(true);
+    expect(isProtected(t, { sites: ["google.com"] })).toBe(false);
+    expect(isProtected(t, { sites: [] })).toBe(false);
   });
 
   it("件数には、守っているタブを数えない", () => {
@@ -89,13 +90,11 @@ describe("isProtected", () => {
       tab("d2", "https://docs.google.com/", 1000),
     ];
     expect(countTabs(tabs, now).duplicates).toBe(2);
-    expect(
-      countTabs(tabs, now, 7, { tabIds: new Set(), sites: ["mail.google.com"] }).duplicates,
-    ).toBe(1);
+    expect(countTabs(tabs, now, 7, { sites: ["mail.google.com"] }).duplicates).toBe(1);
   });
 
   it("ピン留めのタブは守られる", () => {
-    expect(isProtected({ ...t, pinned: true }, { tabIds: new Set(), sites: [] })).toBe(true);
+    expect(isProtected({ ...t, pinned: true }, { sites: [] })).toBe(true);
   });
 });
 
@@ -139,5 +138,25 @@ describe("countTabs", () => {
         now,
       ),
     ).toEqual({ open: 3, duplicates: 1, unused: 1 });
+  });
+});
+
+describe("protectableSiteOf", () => {
+  it("http / https のページは、いつも守るサイトに入れるドメインを返す（www. は取る）", () => {
+    expect(protectableSiteOf("https://mail.google.com/mail/u/0")).toBe("mail.google.com");
+    expect(protectableSiteOf("http://www.example.com/a")).toBe("example.com");
+  });
+
+  it("http / https 以外や、保存できないホスト名のタブは守れない", () => {
+    for (const url of [
+      "chrome://newtab/",
+      "chrome-extension://abc/sidepanel.html",
+      "file:///Users/a/memo.txt",
+      "about:blank",
+      "http://localhost:5173/",
+      "URLではない",
+    ]) {
+      expect(protectableSiteOf(url)).toBeNull();
+    }
   });
 });

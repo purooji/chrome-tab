@@ -118,9 +118,9 @@ type SidebarProps = {
 export function Sidebar({ currentPage }: SidebarProps) {
   const currentSection = sectionOf(currentPage);
   // 件数はタブの整理と同じ状態から数える（ページで閉じると、ここの数も変わる）
-  const { tabs, loadedAt, unusedTabDays, protectedTabIds, protectedSites } = useOrganizeState();
+  const { tabs, loadedAt, unusedTabDays, protectedSites } = useOrganizeState();
   const navItems = buildNavItems(
-    countTabs(tabs, loadedAt, unusedTabDays, { tabIds: protectedTabIds, sites: protectedSites }),
+    countTabs(tabs, loadedAt, unusedTabDays, { sites: protectedSites }),
   );
 
   return (
