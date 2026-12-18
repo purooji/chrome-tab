@@ -187,10 +187,21 @@ export async function fetchOpenTabs(): Promise<{
   return { tabs, unusedTabDays, protectedSites };
 }
 
-/** タブを閉じる。「元に戻す」で開き直すための情報を返す */
-export async function closeBrowserTabs(tabIds: number[]): Promise<ClosedTab[]> {
-  const message: CloseTabsRequest = { type: "close-tabs", tabIds };
-  return (await request(message, closeTabsResponseSchema)).closed;
+export type CloseTabsResult = {
+  /** 閉じたタブ（「元に戻す」で開き直すための情報） */
+  closed: ClosedTab[];
+  /** 一覧で見たときからページが変わっていたので、閉じなかったタブの数 */
+  skipped: number;
+};
+
+/**
+ * タブを閉じる。一覧で見たときのURLも送り、ページが変わったタブは閉じないでもらう（#88）。
+ * 「元に戻す」で開き直すための情報と、閉じなかった数を返す
+ */
+export async function closeBrowserTabs(tabs: CloseTabsRequest["tabs"]): Promise<CloseTabsResult> {
+  const message: CloseTabsRequest = { type: "close-tabs", tabs };
+  const { closed, skipped } = await request(message, closeTabsResponseSchema);
+  return { closed, skipped };
 }
 
 /** 閉じたタブを、元の位置に開き直す */

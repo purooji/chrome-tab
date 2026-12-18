@@ -177,11 +177,23 @@ describe("handleExternalMessage", () => {
 
     it("閉じたタブの情報を返す", async () => {
       expect(
-        await handleExternalMessage({ type: "close-tabs", tabIds: [2] }, FROM_TAB, db, tabsApi()),
+        await handleExternalMessage(
+          { type: "close-tabs", tabs: [{ id: 2, url: "https://a.example/" }] },
+          FROM_TAB,
+          db,
+          tabsApi(),
+        ),
       ).toEqual({
         ok: true,
         closed: [{ url: "https://a.example/", windowId: 10, index: 1, groupId: -1 }],
+        skipped: 0,
       });
+    });
+
+    it("URLの無い古い形の close-tabs は受け付けない", async () => {
+      expect(
+        await handleExternalMessage({ type: "close-tabs", tabIds: [2] }, FROM_TAB, db, tabsApi()),
+      ).toEqual(expect.objectContaining({ ok: false }));
     });
 
     it("設定ページのタブが分からないときはエラーを返す", async () => {
