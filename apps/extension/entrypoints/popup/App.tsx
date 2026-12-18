@@ -17,7 +17,6 @@ import { needsSimilarTabOrganize, organizeSimilarTabs } from "../../utils/group-
 import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
-import { WEB_FEATURES_ENABLED } from "../../utils/release";
 import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
@@ -462,8 +461,8 @@ export default function App() {
         />
       )}
 
-      {/* プリセットとログイン・Webの設定ページは、Webアプリを公開するまで出さない（utils/release.ts） */}
-      {WEB_FEATURES_ENABLED && !searching ? (
+      {/* 検索している間は、プリセットとWebの設定ページへのボタンを隠す */}
+      {!searching ? (
         <>
           <section aria-labelledby="presets-heading">
             <div className="section-heading">

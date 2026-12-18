@@ -6,28 +6,28 @@
 
 const DEV_WEB_APP_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"] as const;
 
+/** 本番のWebアプリ（Vercel）の origin。https のみ（#106） */
+const PRODUCTION_WEB_APP_ORIGINS: readonly string[] = ["https://chrome-tab-psi.vercel.app"];
+
 /**
- * 本番のWebアプリの origin。https のみ。
- * TODO: Webアプリを本番公開したら追加する。空のあいだは本番ビルドで外部メッセージを一切受け付けない
+ * 開発ビルド（wxt / wxt --mode development）か。manifest の externally_connectable（wxt.config.ts）と同じ決め方にする。
+ * import.meta.env.DEV はストア向けの版（--mode store）でも true になるので使わない
  */
-const PRODUCTION_WEB_APP_ORIGINS: readonly string[] = [];
+export const IS_DEV_BUILD = import.meta.env.MODE === "development";
 
 export function webAppOrigins(dev: boolean): readonly string[] {
   return dev ? DEV_WEB_APP_ORIGINS : PRODUCTION_WEB_APP_ORIGINS;
 }
 
-export function isWebAppOrigin(
-  origin: string | undefined,
-  dev: boolean = import.meta.env.DEV,
-): boolean {
+export function isWebAppOrigin(origin: string | undefined, dev: boolean = IS_DEV_BUILD): boolean {
   return origin !== undefined && webAppOrigins(dev).includes(origin);
 }
 
 /**
  * Webの設定ページのURL（例：`#presets`）。ポップアップの「設定ページを開く」などで使う。
- * 本番のWebアプリがまだ無いあいだ（本番ビルド）は null を返し、呼び出し側はボタンを押せなくする
+ * 開くページが無いときは null を返し、呼び出し側はボタンを押せなくする
  */
-export function settingsPageUrl(hash: string, dev: boolean = import.meta.env.DEV): string | null {
+export function settingsPageUrl(hash: string, dev: boolean = IS_DEV_BUILD): string | null {
   const origin = webAppOrigins(dev)[0];
   return origin ? `${origin}/#${hash}` : null;
 }

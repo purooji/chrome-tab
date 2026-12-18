@@ -6,7 +6,11 @@ import { getDismissedSuggestionIds } from "../utils/preset-suggestion-store";
 import { loadSettings } from "../utils/settings-store";
 import { createUsageLogDb, type TabEvent, type UsageLogDb } from "../utils/usage-log/db";
 
-const WEB = { origin: "http://localhost:5173", url: "http://localhost:5173/presets" };
+// テストは開発ビルドではない（ストア向けの版と同じ）ので、公開したWebアプリから送る
+const WEB = {
+  origin: "https://chrome-tab-psi.vercel.app",
+  url: "https://chrome-tab-psi.vercel.app/presets",
+};
 
 let db: UsageLogDb;
 let dbCount = 0;
@@ -153,6 +157,8 @@ describe("handleExternalMessage", () => {
     ["別のサイト", { origin: "https://evil.example", url: "https://evil.example/" }],
     ["origin も url も無い", {}],
     ["ポートが違う", { url: "http://localhost:3000/" }],
+    // 開発用の Web は、開発ビルドでしか受け付けない
+    ["開発用のWeb", { origin: "http://localhost:5173", url: "http://localhost:5173/" }],
   ])("許可していない送信元（%s）には応答しない", (_, sender) => {
     expect(
       handleExternalMessage({ type: "get-preset-suggestions", existingPresets: [] }, sender, db),
@@ -162,7 +168,7 @@ describe("handleExternalMessage", () => {
   it("origin が無くても url から判定する", async () => {
     const response = await handleExternalMessage(
       { type: "get-preset-suggestions", existingPresets: [] },
-      { url: "http://127.0.0.1:5173/" },
+      { url: "https://chrome-tab-psi.vercel.app/" },
       db,
     );
     expect(response).toMatchObject({ ok: true });
