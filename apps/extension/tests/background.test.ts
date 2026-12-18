@@ -5,8 +5,6 @@ import background from "../entrypoints/background";
 describe("プリセットの初期化", () => {
   beforeEach(() => {
     fakeBrowser.reset();
-    // fake-browser ではサイドパネルの設定を保存できないため、呼び出しをモックする。
-    vi.spyOn(fakeBrowser.sidePanel, "setPanelBehavior").mockResolvedValue(undefined);
     // fake-browser は tabs.onReplaced を実装していないため、登録だけ受け付ける
     vi.spyOn(fakeBrowser.tabs.onReplaced, "addListener").mockImplementation(() => {});
     vi.spyOn(fakeBrowser.runtime.onMessageExternal, "addListener").mockImplementation(() => {});

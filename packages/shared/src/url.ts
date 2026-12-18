@@ -32,6 +32,15 @@ export function normalizeUrl(url: string): string {
 }
 
 /**
+ * 同じページか。`#` から後ろ（ページ内の移動）の違いは無視し、ほかは重複の判定（normalizeUrl）と同じに比べる。
+ * Webのタブの整理で、一覧を見たあとにタブのページが変わっていないかを確かめるのに使う（#88）
+ */
+export function isSamePage(a: string, b: string): boolean {
+  const withoutHash = (url: string) => normalizeUrl(url.split("#")[0] ?? url);
+  return withoutHash(a) === withoutHash(b);
+}
+
+/**
  * 「同じ作業のタブ」とみなす単位。ホスト名＋パスの先頭1階層（例：`github.com/purooji`）。
  * パスが無ければホスト名のみ。URLとして解釈できなければ null。
  */
@@ -44,4 +53,20 @@ export function toGroupKey(url: string): string | null {
   }
   const firstSegment = parsed.pathname.split("/").find((segment) => segment !== "");
   return firstSegment ? `${parsed.hostname}/${firstSegment}` : parsed.hostname;
+}
+
+/** サイト（ドメイン）。www. は取る（例：`https://www.github.com/a` → `github.com`）。URLとして読めなければ null */
+export function siteOf(url: string): string | null {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 「いつも守るサイト」のタブか。ドメインが同じときだけ（mail.google.com を守っても google.com は守らない） */
+export function isProtectedSite(url: string, protectedSites: readonly string[]): boolean {
+  const site = siteOf(url);
+  return site !== null && protectedSites.includes(site);
 }

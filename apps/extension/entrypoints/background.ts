@@ -14,13 +14,9 @@ import {
 } from "../utils/sign-in";
 import { registerUsageLog } from "../utils/usage-log";
 import { createUsageLogDb } from "../utils/usage-log/db";
+import { registerViewTracker } from "../utils/view-tracker";
 
 export default defineBackground(() => {
-  // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
-  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch((error) => {
-    console.error("ポップアップの起動設定に失敗しました。", error);
-  });
-
   browser.runtime.onInstalled.addListener(() =>
     initializeStorage().catch((error: unknown) => {
       console.error("Protab の保存領域を初期化できませんでした。", error);
@@ -39,8 +35,10 @@ export default defineBackground(() => {
   });
 
   registerUsageLog(browser);
+  // 一般設定の時間以上表示したタブだけを「見た」にするため、表示しているタブを測る（#94）
+  registerViewTracker(browser);
 
-  // Webアプリの設定ページから、おすすめプリセットの取得・非表示を受け付ける
+  // Webアプリの設定ページから、おすすめプリセット・一般設定・タブの整理の頼みごとを受け付ける
   const usageLogDb = createUsageLogDb();
   browser.runtime.onMessageExternal.addListener((message: unknown, sender) =>
     handleExternalMessage(message, sender, usageLogDb),

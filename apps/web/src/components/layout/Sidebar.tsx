@@ -5,7 +5,6 @@ import {
   type LucideIcon,
   SlidersHorizontal,
 } from "lucide-react";
-import { useState } from "react";
 import type { PageId } from "../../hooks/useCurrentPage";
 import { useOrganizeState } from "../organize/store";
 import { countTabs } from "../organize/tabs";
@@ -119,9 +118,10 @@ type SidebarProps = {
 export function Sidebar({ currentPage }: SidebarProps) {
   const currentSection = sectionOf(currentPage);
   // 件数はタブの整理と同じ状態から数える（ページで閉じると、ここの数も変わる）
-  const { tabs } = useOrganizeState();
-  const [now] = useState(() => Date.now());
-  const navItems = buildNavItems(countTabs(tabs, now));
+  const { tabs, loadedAt, unusedTabDays, protectedSites } = useOrganizeState();
+  const navItems = buildNavItems(
+    countTabs(tabs, loadedAt, unusedTabDays, { sites: protectedSites }),
+  );
 
   return (
     <aside className="flex w-62.5 shrink-0 flex-col border-r border-line bg-sidebar px-3 pt-5 pb-5">

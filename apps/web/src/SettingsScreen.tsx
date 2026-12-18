@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { PageHeader } from "./components/layout/PageHeader";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { type PageId, useCurrentPage } from "./hooks/useCurrentPage";
+import type { Account } from "./lib/account";
 import { GeneralSettingsPage } from "./pages/GeneralSettingsPage";
 import { HelpPage } from "./pages/HelpPage";
 import { OrganizePage } from "./pages/OrganizePage";
@@ -35,16 +36,28 @@ const pages: Record<PageId, Page> = {
 
 type SettingsScreenProps = {
   errorMessage: string | null;
+  account: Account;
+  onSwitchAccount: () => void;
   onLogout: () => void;
 };
 
 /** ログイン後の画面。URLに合わせて表示するページを切り替える */
-export function SettingsScreen({ errorMessage, onLogout }: SettingsScreenProps) {
+export function SettingsScreen({
+  errorMessage,
+  account,
+  onSwitchAccount,
+  onLogout,
+}: SettingsScreenProps) {
   const currentPage = useCurrentPage();
   const { title, Content, hasOwnHeader } = pages[currentPage];
 
   return (
-    <SettingsLayout currentPage={currentPage} onLogout={onLogout}>
+    <SettingsLayout
+      currentPage={currentPage}
+      account={account}
+      onSwitchAccount={onSwitchAccount}
+      onLogout={onLogout}
+    >
       {errorMessage ? (
         <p role="alert" className="mb-4 text-sm text-danger">
           {errorMessage}

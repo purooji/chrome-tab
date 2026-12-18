@@ -1,3 +1,26 @@
+export { MAX_FAVICON_URL_LENGTH, siteInitial, usableFaviconUrl } from "./favicon";
+export {
+  type ActivateTabRequest,
+  activateTabRequestSchema,
+  type BrowserTab,
+  browserTabSchema,
+  type ClosedTab,
+  type CloseTabsRequest,
+  type CloseTabsResponse,
+  closedTabSchema,
+  closeTabsRequestSchema,
+  closeTabsResponseSchema,
+  type GetOpenTabsRequest,
+  getOpenTabsRequestSchema,
+  type OpenTabsResponse,
+  openTabsResponseSchema,
+  type ReopenTabsRequest,
+  reopenTabsRequestSchema,
+  type SortSimilarTabsRequest,
+  sortSimilarTabsRequestSchema,
+  type TabActionResponse,
+  tabActionResponseSchema,
+} from "./organize";
 export {
   isAllowedTabUrl,
   type PresetInput,
@@ -34,15 +57,18 @@ export {
 export {
   DEFAULT_EXTENSION_SETTINGS,
   DEFAULT_UNUSED_TAB_DAYS,
+  DEFAULT_VIEW_MINUTES,
   type ExtensionSettings,
   extensionSettingsSchema,
   type GetSettingsRequest,
   getSettingsRequestSchema,
+  MAX_PROTECTED_SITES,
   parseExtensionSettings,
   type SettingsResponse,
   settingsResponseSchema,
   UNUSED_TAB_DAY_OPTIONS,
   type UpdateSettingsRequest,
   updateSettingsRequestSchema,
+  VIEW_MINUTE_OPTIONS,
 } from "./settings";
-export { normalizeUrl, toGroupKey } from "./url";
+export { isProtectedSite, isSamePage, normalizeUrl, siteOf, toGroupKey } from "./url";

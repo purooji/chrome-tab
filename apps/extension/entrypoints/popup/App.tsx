@@ -8,45 +8,36 @@ import {
   LogIn,
   type LucideIcon,
   Pencil,
-  Search,
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { type Browser, browser } from "wxt/browser";
 import { signOut } from "../../utils/auth";
-import { findDuplicateTabs } from "../../utils/duplicate-tabs";
+import { needsSimilarTabOrganize, organizeSimilarTabs } from "../../utils/group-similar-tabs";
 import { requestOpenPreset } from "../../utils/open-preset";
 import { clampPage } from "../../utils/preset-pages";
 import { fetchPresets } from "../../utils/presets";
-import { WEB_FEATURES_ENABLED } from "../../utils/release";
 import { reopenTabs, snapshotTabs } from "../../utils/reopen-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import { requestSignIn } from "../../utils/sign-in";
-import { needsSimilarTabSort, sortSimilarTabs } from "../../utils/similar-tabs";
 import { supabase } from "../../utils/supabase";
 import {
   closeReviewedTabs,
   findReviewCandidates,
   REVIEW_NOUNS,
   type ReviewKind,
+  selectReviewCandidates,
   type TabReview,
 } from "../../utils/tab-review";
-import { findUnusedTabs } from "../../utils/unused-tabs";
+import { viewAwareTabsApi } from "../../utils/view-time";
 import { settingsPageUrl } from "../../utils/web-app-origins";
 import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
 import PopupToast, { type PopupToastState } from "./PopupToast";
 import PresetPager, { PageArrows } from "./PresetPager";
+import TabSearch from "./TabSearch";
 
 type Tab = Browser.tabs.Tab;
-
-/** 閉じる候補になる重複タブの数（「重複を削除」に出す） */
-function countDuplicateCandidates(tabs: readonly Tab[]): number {
-  return findDuplicateTabs(tabs).reduce(
-    (count, { tabs: group }) => count + group.filter((tab) => !tab.keep).length,
-    0,
-  );
-}
 
 /** 今のウィンドウのタブの様子。整理のボタンの表示に使う */
 type TabSummary = {
@@ -58,9 +49,18 @@ type TabSummary = {
   tabCount: number;
 };
 
+/** 一般設定の「『見た』とみなす表示時間」。押したときに読み直す */
+const loadViewMinutes = async () => (await loadSettings()).viewMinutes;
+
+/**
+ * タブを探す・閉じるAPI。lastAccessed は、一般設定の時間以上表示したときの時刻に置き換わる（#94）。
+ * 「未使用を削除」の候補・件数・閉じる直前の確かめ直しで同じ時刻を使う
+ */
+const reviewTabsApi = viewAwareTabsApi(browser, loadViewMinutes);
+
 async function currentWindowTabs(): Promise<Tab[]> {
   const { id: windowId } = await browser.windows.getCurrent();
-  return windowId === undefined ? [] : browser.tabs.query({ windowId });
+  return windowId === undefined ? [] : reviewTabsApi.tabs.query({ windowId });
 }
 
 /** 「設定ページを開く」などで、Webの設定ページを新しいタブで開いてポップアップを閉じる */
@@ -135,14 +135,23 @@ export default function App() {
   const [toast, setToast] = useState<PopupToastState | null>(null);
   // 読み込むまでは「やることがない」扱いにしない（チェックが一瞬出てしまうため）
   const [summary, setSummary] = useState<TabSummary | null>(null);
+  // 検索欄に言葉が入っている間は、検索結果だけを出す
+  const [searching, setSearching] = useState(false);
 
   const refreshSummary = useCallback(async () => {
     try {
-      const [tabs, { unusedTabDays }] = await Promise.all([currentWindowTabs(), loadSettings()]);
+      const [tabs, { unusedTabDays, protectedSites, groupSimilarTabs }] = await Promise.all([
+        currentWindowTabs(),
+        loadSettings(),
+      ]);
+      const now = Date.now();
+      // 数は「重複を削除」「未使用を削除」で出す候補と同じ数え方にする（いつも守るサイトは数えない）
+      const count = (kind: ReviewKind) =>
+        selectReviewCandidates(tabs, kind, now, unusedTabDays, protectedSites).length;
       setSummary({
-        canSort: needsSimilarTabSort(tabs),
-        duplicateCount: countDuplicateCandidates(tabs),
-        unusedCount: findUnusedTabs(tabs, Date.now(), unusedTabDays).length,
+        canSort: needsSimilarTabOrganize(tabs, groupSimilarTabs),
+        duplicateCount: count("duplicates"),
+        unusedCount: count("unused"),
         unusedDays: unusedTabDays,
         tabCount: tabs.length,
       });
@@ -254,8 +263,12 @@ export default function App() {
       if (windowId === undefined) {
         throw new Error("ウィンドウを取得できませんでした");
       }
-      await sortSimilarTabs(browser, windowId);
-      setToast({ message: "似たタブを並べました" });
+      // 一般設定で変えたばかりかもしれないので、押したときに読み直す
+      const { groupSimilarTabs } = await loadSettings();
+      const groups = await organizeSimilarTabs(browser, windowId, groupSimilarTabs);
+      setToast({
+        message: groups ? "似たタブを並べて、サイトごとにまとめました" : "似たタブを並べました",
+      });
     } catch (error) {
       console.error(error);
       setActionMessage("タブを並べ替えられませんでした。もう一度お試しください。");
@@ -274,11 +287,19 @@ export default function App() {
     setActionMessage(`${noun}を確認中…`);
     try {
       const now = Date.now();
-      // 一般設定で変えたばかりかもしれないので、日数は押したときに読み直す
-      const { unusedTabDays } = await loadSettings();
-      const candidates = await findReviewCandidates(browser, kind, now, unusedTabDays);
+      // 一般設定で変えたばかりかもしれないので、日数・守るサイトは押したときに読み直す
+      const { unusedTabDays, protectedSites } = await loadSettings();
+      const candidates = await findReviewCandidates(
+        reviewTabsApi,
+        kind,
+        now,
+        unusedTabDays,
+        protectedSites,
+      );
       setReviewedAt(now);
-      setReview(candidates.length ? { kind, candidates, unusedDays: unusedTabDays } : null);
+      setReview(
+        candidates.length ? { kind, candidates, unusedDays: unusedTabDays, protectedSites } : null,
+      );
       setSelectedIds(new Set(candidates.map(({ id }) => id)));
       setActionMessage(candidates.length ? "" : `閉じられる${noun}はありません。`);
     } catch {
@@ -313,7 +334,7 @@ export default function App() {
       const closed = snapshotTabs(
         before.filter((tab) => tab.id !== undefined && selectedIds.has(tab.id)),
       );
-      const result = await closeReviewedTabs(browser, review, selectedIds, Date.now());
+      const result = await closeReviewedTabs(reviewTabsApi, review, selectedIds, Date.now());
       if (result.status === "changed") {
         const { candidates } = result.review;
         setReview(candidates.length ? result.review : null);
@@ -364,20 +385,10 @@ export default function App() {
         ) : null}
       </header>
 
-      {/* 検索はまだ仮置き（押せない）なので、ストア向けの版では出さない */}
-      {WEB_FEATURES_ENABLED ? (
-        <label className="search-box">
-          <Search size={17} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="タイトル・URLで検索"
-            placeholder="タイトル・URLで検索"
-            disabled
-          />
-        </label>
-      ) : null}
+      {/* タブの検索は拡張機能の中だけで完結するので、ストア向けの版でも出す */}
+      <TabSearch onSearchingChange={setSearching} />
 
-      <div className="actions">
+      <div className="actions" hidden={searching}>
         <ActionTile
           icon={Sparkles}
           label="整理する"
@@ -418,12 +429,17 @@ export default function App() {
           onClick={() => void reviewTabs("unused")}
         />
       </div>
-      <p role="status" className="action-message" hidden={!actionMessage || review !== null}>
+      <p
+        role="status"
+        className="action-message"
+        hidden={searching || !actionMessage || review !== null}
+      >
         {actionMessage}
       </p>
 
       {review && (
         <DuplicateReviewDialog
+          kind={review.kind}
           candidates={review.candidates}
           now={reviewedAt}
           selectedIds={selectedIds}
@@ -445,8 +461,8 @@ export default function App() {
         />
       )}
 
-      {/* プリセットとログイン・Webの設定ページは、Webアプリを公開するまで出さない（utils/release.ts） */}
-      {WEB_FEATURES_ENABLED ? (
+      {/* 検索している間は、プリセットとWebの設定ページへのボタンを隠す */}
+      {!searching ? (
         <>
           <section aria-labelledby="presets-heading">
             <div className="section-heading">

@@ -1,24 +1,19 @@
-import { normalizeUrl } from "@tab-tidy/shared";
+import { DEFAULT_UNUSED_TAB_DAYS, normalizeUrl } from "@tab-tidy/shared";
 import { hostOf } from "../presets/site";
 import type { DuplicateGroup, OpenTab, SiteGroup } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** これより長く見ていないタブを「見ていないタブ」とする（日数の設定は一般設定のissueで行う） */
-export const UNUSED_DAYS = 7;
-
 const byRecent = (a: OpenTab, b: OpenTab) => b.lastViewedAt - a.lastViewedAt;
 
 export type ProtectionRules = {
-  /** 「守る」を押したタブ */
-  tabIds: ReadonlySet<string>;
   /** いつも守るサイト（ドメイン） */
   sites: readonly string[];
 };
 
 /** 整理しても閉じないタブかどうか */
 export function isProtected(tab: OpenTab, rules: ProtectionRules): boolean {
-  return rules.tabIds.has(tab.id) || rules.sites.includes(hostOf(tab.url));
+  return Boolean(tab.pinned) || rules.sites.includes(hostOf(tab.url));
 }
 
 /** 同じページ（URLの末尾の / や utm_* の違いは同じとみなす）が2つ以上開いているものをまとめる */
@@ -47,10 +42,14 @@ export function daysSince(time: number, now: number): number {
   return Math.floor((now - time) / DAY_MS);
 }
 
-/** UNUSED_DAYS 日以上見ていないタブを、見ていない期間の長い順に返す */
-export function findUnusedTabs(tabs: readonly OpenTab[], now: number): OpenTab[] {
+/** days 日以上見ていないタブを、見ていない期間の長い順に返す（days は一般設定の日数） */
+export function findUnusedTabs(
+  tabs: readonly OpenTab[],
+  now: number,
+  days: number = DEFAULT_UNUSED_TAB_DAYS,
+): OpenTab[] {
   return tabs
-    .filter((tab) => daysSince(tab.lastViewedAt, now) >= UNUSED_DAYS)
+    .filter((tab) => daysSince(tab.lastViewedAt, now) >= days)
     .sort((a, b) => a.lastViewedAt - b.lastViewedAt);
 }
 
@@ -108,11 +107,35 @@ export function toSiteHost(input: string): string | null {
   }
 }
 
-/** サイドバーと上のカードに出す件数 */
-export function countTabs(tabs: readonly OpenTab[], now: number) {
+/**
+ * 開いているタブの「守る」で、いつも守るサイトに入れるドメイン。
+ * http / https のページで、「＋ サイトを追加」でも入れられるドメインのときだけ。ほかは null（守れない）
+ */
+export function protectableSiteOf(url: string): string | null {
+  try {
+    const { protocol } = new URL(url);
+    if (protocol !== "http:" && protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  return toSiteHost(url);
+}
+
+/**
+ * サイドバーと上のカードに出す件数。重複・見ていないタブは、閉じる候補の数（守っているタブは数えない。
+ * ポップアップの「重複を削除」「未使用を削除」と同じ数え方）
+ */
+export function countTabs(
+  tabs: readonly OpenTab[],
+  now: number,
+  days: number = DEFAULT_UNUSED_TAB_DAYS,
+  rules: ProtectionRules = { sites: [] },
+) {
+  const closable = (list: readonly OpenTab[]) =>
+    list.filter((tab) => !isProtected(tab, rules)).length;
   return {
     open: tabs.length,
-    duplicates: duplicateCloseCandidates(findDuplicateGroups(tabs)).length,
-    unused: findUnusedTabs(tabs, now).length,
+    duplicates: closable(duplicateCloseCandidates(findDuplicateGroups(tabs))),
+    unused: closable(findUnusedTabs(tabs, now, days)),
   };
 }
