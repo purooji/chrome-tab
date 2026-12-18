@@ -145,6 +145,9 @@ export default function TabSearch({ onSearchingChange }: Props) {
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    // 日本語の変換中のキー（変換を確定する Enter・変換をやめる Esc・候補を選ぶ ↑↓）は、
+    // 検索の操作にしない。Chromeは変換中のキーを key: "Process" で送ることもある
+    if (event.nativeEvent.isComposing || event.key === "Process") return;
     if (!searching) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
