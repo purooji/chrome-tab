@@ -13,6 +13,16 @@ describe("webAppOrigins", () => {
     expect(isWebAppOrigin("http://127.0.0.1:5173", false)).toBe(false);
   });
 
+  it("本番ビルドでは、公開したWebアプリだけを許可する", () => {
+    expect(webAppOrigins(false)).toEqual(["https://chrome-tab-psi.vercel.app"]);
+    expect(isWebAppOrigin("https://chrome-tab-psi.vercel.app", false)).toBe(true);
+    // 開発ビルドは公開したWebアプリを許可しない（手元の拡張機能と本番のWebが混ざらないように）
+    expect(isWebAppOrigin("https://chrome-tab-psi.vercel.app", true)).toBe(false);
+    // http や、似た名前のサイトは許可しない
+    expect(isWebAppOrigin("http://chrome-tab-psi.vercel.app", false)).toBe(false);
+    expect(isWebAppOrigin("https://chrome-tab-psi.vercel.app.example.com", false)).toBe(false);
+  });
+
   it("origin が分からなければ許可しない", () => {
     expect(isWebAppOrigin(undefined, true)).toBe(false);
   });
@@ -23,7 +33,7 @@ describe("settingsPageUrl", () => {
     expect(settingsPageUrl("presets", true)).toBe("http://localhost:5173/#presets");
   });
 
-  it("本番のWebアプリが無いあいだは null", () => {
-    expect(settingsPageUrl("presets", false)).toBeNull();
+  it("本番ビルドでは、公開したWebアプリのページを返す", () => {
+    expect(settingsPageUrl("presets", false)).toBe("https://chrome-tab-psi.vercel.app/#presets");
   });
 });
