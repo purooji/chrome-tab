@@ -1,12 +1,19 @@
 import { ChevronDown, Clock, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SiteIcon } from "../../components/SiteIcon";
 import type { ReviewKind } from "../../utils/tab-review";
 import { formatSinceLastAccess } from "../../utils/unused-tabs";
 
 type Props = {
   /** 重複・未使用のどちらを閉じるか（見出しとアイコンに使う） */
   kind: ReviewKind;
-  candidates: readonly { id: number; title: string; url: string; lastAccessed?: number }[];
+  candidates: readonly {
+    id: number;
+    title: string;
+    url: string;
+    lastAccessed?: number;
+    favIconUrl?: string;
+  }[];
   /** 「〇日前に表示」の基準にする今の時刻 */
   now: number;
   selectedIds: ReadonlySet<number>;
@@ -25,20 +32,6 @@ const HEADINGS: Record<ReviewKind, { title: string; icon: typeof Copy }> = {
 /** 一覧に出すURL。https:// と末尾の / は省く */
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
-}
-
-/** サイトの頭文字（ファビコンの代わり） */
-function siteInitial(url: string): string {
-  try {
-    return (
-      new URL(url).hostname
-        .replace(/^www\./, "")
-        .charAt(0)
-        .toUpperCase() || "?"
-    );
-  } catch {
-    return "?";
-  }
 }
 
 export default function DuplicateReviewDialog({
@@ -120,7 +113,7 @@ export default function DuplicateReviewDialog({
 
       <div className={hasMore ? "review-list-wrap has-more" : "review-list-wrap"}>
         <ul ref={listRef} className="review-list" onScroll={updateHasMore}>
-          {candidates.map(({ id, title: tabTitle, url, lastAccessed }) => {
+          {candidates.map(({ id, title: tabTitle, url, lastAccessed, favIconUrl }) => {
             const checked = selectedIds.has(id);
             return (
               <li key={id} className={checked ? "review-row is-closing" : "review-row"}>
@@ -131,9 +124,13 @@ export default function DuplicateReviewDialog({
                     disabled={busy}
                     onChange={(event) => onToggle(id, event.currentTarget.checked)}
                   />
-                  <span className="review-site" aria-hidden="true">
-                    {siteInitial(url)}
-                  </span>
+                  <SiteIcon
+                    url={url}
+                    favIconUrl={favIconUrl}
+                    imageClassName="review-favicon"
+                    initialClassName="review-site"
+                    size={18}
+                  />
                   <span className="review-text">
                     <strong>{tabTitle}</strong>
                     <span className="review-url">{shortUrl(url)}</span>

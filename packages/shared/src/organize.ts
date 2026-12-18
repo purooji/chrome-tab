@@ -12,6 +12,8 @@ export const browserTabSchema = z.object({
   /** Chromeが記録する、最後にタブを表示した時刻（epoch ms） */
   lastAccessed: z.number().optional(),
   pinned: z.boolean(),
+  /** サイトのファビコン（#102）。拡張機能が使えるものだけを送る。古い拡張機能からは来ない */
+  favIconUrl: z.string().optional(),
 });
 
 export type BrowserTab = z.infer<typeof browserTabSchema>;

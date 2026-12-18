@@ -1,7 +1,7 @@
 import { DEFAULT_EXTENSION_SETTINGS } from "@tab-tidy/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateExtensionSettings } from "../../lib/extension";
-import { getOrganizeState, organizeActions } from "./store";
+import { getOrganizeState, organizeActions, toOpenTab } from "./store";
 import { isProtected } from "./tabs";
 
 vi.mock("../../lib/extension", () => ({
@@ -54,5 +54,21 @@ describe("addProtectedSite（開いているタブの「守る」・「＋ サ�
     const { protectedSites } = getOrganizeState();
     expect(protectedSites).toEqual([]);
     expect(isProtected(gmail, { sites: protectedSites })).toBe(false);
+  });
+});
+
+describe("toOpenTab", () => {
+  const base = { id: 3, title: "例", url: "https://example.com/", pinned: false };
+
+  it("使えるファビコンを持たせる（#102）", () => {
+    expect(toOpenTab({ ...base, favIconUrl: "https://example.com/favicon.ico" }, 0)).toMatchObject({
+      id: "3",
+      favIconUrl: "https://example.com/favicon.ico",
+    });
+  });
+
+  it("ファビコンが無い・読めない種類なら持たせない（頭文字を出す）", () => {
+    expect(toOpenTab(base, 0).favIconUrl).toBeUndefined();
+    expect(toOpenTab({ ...base, favIconUrl: "javascript:alert(1)" }, 0).favIconUrl).toBeUndefined();
   });
 });

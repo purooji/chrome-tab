@@ -801,6 +801,16 @@ html.reviewing body {
   outline-offset: 2px;
 }
 
+.review-favicon {
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 5px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 .review-site {
   display: grid;
   flex: none;

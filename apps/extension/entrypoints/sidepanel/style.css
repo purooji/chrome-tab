@@ -215,3 +215,14 @@ summary span {
   background: #a9332f;
   font-weight: 700;
 }
+
+/* サイトのファビコン（#102）。無いときはサイトの頭文字 */
+.tile.favicon-tile {
+  padding: 7px;
+  background: white;
+  border: 1px solid var(--border);
+}
+.tile.initial-tile {
+  font-size: 13px;
+  font-weight: 700;
+}

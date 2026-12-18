@@ -3,6 +3,7 @@ import { AppWindow, ArrowUpRight, Clock, Copy, RefreshCw, Search } from "lucide-
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
+import { SiteIcon } from "../../components/SiteIcon";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import {
@@ -269,9 +270,13 @@ function App() {
                         disabled={busy || !closable.has(tab.id)}
                         onChange={(event) => toggleTabs([tab], event.currentTarget.checked)}
                       />
-                      <span className="tile mint">
-                        <AppWindow size={14} aria-hidden="true" />
-                      </span>
+                      <SiteIcon
+                        url={tab.url}
+                        favIconUrl={tab.favIconUrl}
+                        imageClassName="tile favicon-tile"
+                        initialClassName="tile mint initial-tile"
+                        size={32}
+                      />
                       <span className="tab-text">
                         <strong>{tab.title || tab.url}</strong>
                         <small>{tab.url}</small>
