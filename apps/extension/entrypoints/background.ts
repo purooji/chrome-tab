@@ -14,6 +14,7 @@ import {
 } from "../utils/sign-in";
 import { registerUsageLog } from "../utils/usage-log";
 import { createUsageLogDb } from "../utils/usage-log/db";
+import { registerViewTracker } from "../utils/view-tracker";
 
 export default defineBackground(() => {
   // 以前のビルドで保存された、アイコンからサイドパネルを直接開く設定を解除する。
@@ -39,6 +40,8 @@ export default defineBackground(() => {
   });
 
   registerUsageLog(browser);
+  // 一般設定の時間以上表示したタブだけを「見た」にするため、表示しているタブを測る（#94）
+  registerViewTracker(browser);
 
   // Webアプリの設定ページから、おすすめプリセット・一般設定・タブの整理の頼みごとを受け付ける
   const usageLogDb = createUsageLogDb();

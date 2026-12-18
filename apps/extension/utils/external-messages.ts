@@ -21,6 +21,7 @@ import {
 import { dismissSuggestion, loadPresetSuggestions } from "./preset-suggestion-store";
 import { loadSettings, saveSettings } from "./settings-store";
 import type { UsageLogDb } from "./usage-log/db";
+import { withViewTimes } from "./view-time";
 import { isWebAppOrigin } from "./web-app-origins";
 
 type ExternalSender = { origin?: string; url?: string; tab?: { id?: number; windowId?: number } };
@@ -60,10 +61,12 @@ async function handleTabRequest(
 ): Promise<OpenTabsResponse | CloseTabsResponse | TabActionResponse> {
   switch (request.type) {
     case "get-open-tabs": {
-      const [tabs, { unusedTabDays, protectedSites }] = await Promise.all([
+      const [openTabs, { unusedTabDays, protectedSites, viewMinutes }] = await Promise.all([
         listOpenTabs(api, requester),
         loadSettings(),
       ]);
+      // 最後に見た時刻は、一般設定の時間以上表示したときの時刻にする（#94）
+      const tabs = await withViewTimes(browser, openTabs, viewMinutes);
       return { ok: true, tabs, unusedTabDays, protectedSites };
     }
     case "close-tabs":

@@ -1,4 +1,9 @@
-import { type ExtensionSettings, UNUSED_TAB_DAY_OPTIONS } from "@tab-tidy/shared";
+import {
+  DEFAULT_VIEW_MINUTES,
+  type ExtensionSettings,
+  UNUSED_TAB_DAY_OPTIONS,
+  VIEW_MINUTE_OPTIONS,
+} from "@tab-tidy/shared";
 import { CalendarClock, ChevronDown, Layers, Timer } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { fetchExtensionSettings, updateExtensionSettings } from "../lib/extension";
@@ -35,7 +40,7 @@ export function GeneralSettingsPage() {
 
   /** 設定を変える。すぐに画面に出し、保存に失敗したら元に戻す */
   const handleChange = async (
-    patch: Partial<Pick<ExtensionSettings, "unusedTabDays" | "groupSimilarTabs">>,
+    patch: Partial<Pick<ExtensionSettings, "unusedTabDays" | "groupSimilarTabs" | "viewMinutes">>,
   ) => {
     if (load.status !== "ready") return;
     const previous = load.settings;
@@ -117,20 +122,23 @@ export function GeneralSettingsPage() {
         <SettingRow
           icon={<Timer size={18} aria-hidden="true" />}
           iconClassName="bg-doc-soft text-doc"
-          comingSoon
           title={
             <>
               タブを
               <SelectBox
                 label="「見た」とみなす表示時間"
-                value="3"
-                disabled
-                options={[{ value: "3", label: "3分" }]}
+                value={String(ready ? load.settings.viewMinutes : DEFAULT_VIEW_MINUTES)}
+                disabled={!ready || save.status === "saving"}
+                onChange={(value) => void handleChange({ viewMinutes: Number(value) })}
+                options={VIEW_MINUTE_OPTIONS.map((minutes) => ({
+                  value: String(minutes),
+                  label: minutes === 0 ? "0分（すぐ）" : `${minutes}分`,
+                }))}
               />
               以上表示したら「見た」とみなす
             </>
           }
-          description="画面に出ていた時間だけを数えます。裏で開いているだけの時間は数えません。"
+          description="画面に出ていた時間だけを数えます。裏で開いているだけの時間や、タブを切り替えるときに通り過ぎただけの表示は数えません。Chromeを終了すると、数えた時間はリセットされます。"
         />
         <SettingRow
           icon={<Layers size={18} aria-hidden="true" />}

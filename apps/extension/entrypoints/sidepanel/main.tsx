@@ -1,3 +1,4 @@
+import { DEFAULT_VIEW_MINUTES } from "@tab-tidy/shared";
 import { AppWindow, ArrowUpRight, Clock, Copy, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -5,11 +6,21 @@ import { browser } from "wxt/browser";
 import { findDuplicateTabs } from "../../utils/duplicate-tabs";
 import { loadSettings } from "../../utils/settings-store";
 import { DEFAULT_UNUSED_TAB_DAYS, findUnusedTabs } from "../../utils/unused-tabs";
+import { withViewTimes } from "../../utils/view-time";
 import "./style.css";
 
 async function loadTabs() {
   // ページ本文にはアクセスせず、現在のウィンドウのタブ情報で判定する。
-  const openTabs = await browser.tabs.query({ currentWindow: true });
+  // 最後に見た時刻は、一般設定の時間以上表示したときの時刻にする（#94）
+  const viewMinutes = await loadSettings().then(
+    (settings) => settings.viewMinutes,
+    () => DEFAULT_VIEW_MINUTES,
+  );
+  const openTabs = await withViewTimes(
+    browser,
+    await browser.tabs.query({ currentWindow: true }),
+    viewMinutes,
+  );
   const tabs = openTabs.flatMap((tab) =>
     tab.id === undefined || !tab.url || tab.url === window.location.href
       ? []
