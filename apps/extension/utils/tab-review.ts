@@ -1,4 +1,4 @@
-import { isProtectedSite } from "@tab-tidy/shared";
+import { isProtectedSite, usableFaviconUrl } from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
 import { findDuplicateTabs } from "./duplicate-tabs";
 import { findUnusedTabs } from "./unused-tabs";
@@ -12,6 +12,8 @@ export type ReviewCandidate = {
   title: string;
   /** 未使用の候補だけが持つ、最後に表示した時刻（epoch ms） */
   lastAccessed?: number;
+  /** サイトのファビコン（#102）。確認ダイアログに出す */
+  favIconUrl?: string;
 };
 
 /** 確認ダイアログに出している候補。種類と候補は必ず一緒に持つ（別々だと照合の仕方を取り違える） */
@@ -36,7 +38,7 @@ export type TabReviewApi = {
 };
 
 type ReviewableTab = Parameters<typeof findDuplicateTabs>[0][number] &
-  Parameters<typeof findUnusedTabs>[0][number];
+  Parameters<typeof findUnusedTabs>[0][number] & { favIconUrl?: string };
 
 /** タブの一覧から、閉じる候補を選ぶ。いつも守るサイトのタブは候補に入れない（#85） */
 export function selectReviewCandidates(
@@ -52,7 +54,13 @@ export function selectReviewCandidates(
       : findDuplicateTabs(tabs).flatMap(({ tabs: group }) =>
           group.filter((tab) => !tab.keep).map(({ id, url, title }) => ({ id, url, title })),
         );
-  return candidates.filter(({ url }) => !isProtectedSite(url, protectedSites));
+  const favicons = new Map(tabs.map((tab) => [tab.id, usableFaviconUrl(tab.favIconUrl)]));
+  return candidates
+    .filter(({ url }) => !isProtectedSite(url, protectedSites))
+    .map((candidate) => {
+      const favIconUrl = favicons.get(candidate.id);
+      return favIconUrl ? { ...candidate, favIconUrl } : candidate;
+    });
 }
 
 /** 今のウィンドウから、閉じる候補を集める */

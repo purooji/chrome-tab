@@ -1,3 +1,4 @@
+export { MAX_FAVICON_URL_LENGTH, siteInitial, usableFaviconUrl } from "./favicon";
 export {
   type ActivateTabRequest,
   activateTabRequestSchema,

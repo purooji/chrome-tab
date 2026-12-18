@@ -1,5 +1,9 @@
-import type { BrowserTab, ClosedTab } from "@tab-tidy/shared";
-import { DEFAULT_UNUSED_TAB_DAYS } from "@tab-tidy/shared";
+import {
+  type BrowserTab,
+  type ClosedTab,
+  DEFAULT_UNUSED_TAB_DAYS,
+  usableFaviconUrl,
+} from "@tab-tidy/shared";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   activateBrowserTab,
@@ -66,6 +70,7 @@ export function toOpenTab(tab: BrowserTab, now: number): OpenTab {
     // 最後に見た時刻が分からないタブは、今見たことにする（見ていないタブに入れない）
     lastViewedAt: tab.lastAccessed ?? now,
     pinned: tab.pinned,
+    favIconUrl: usableFaviconUrl(tab.favIconUrl),
   };
 }
 

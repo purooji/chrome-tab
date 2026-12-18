@@ -1,4 +1,10 @@
-import { type BrowserTab, type ClosedTab, isAllowedTabUrl, isSamePage } from "@tab-tidy/shared";
+import {
+  type BrowserTab,
+  type ClosedTab,
+  isAllowedTabUrl,
+  isSamePage,
+  usableFaviconUrl,
+} from "@tab-tidy/shared";
 import type { browser } from "wxt/browser";
 import { organizeSimilarTabs } from "./group-similar-tabs";
 import { reopenTabs, snapshotTabs } from "./reopen-tabs";
@@ -28,6 +34,7 @@ export async function listOpenTabs(
     .flatMap((tab) => {
       const url = tab.url || tab.pendingUrl;
       if (tab.id === undefined || tab.id === requester.id || !url) return [];
+      const favIconUrl = usableFaviconUrl(tab.favIconUrl);
       return [
         {
           id: tab.id,
@@ -35,6 +42,7 @@ export async function listOpenTabs(
           url,
           lastAccessed: tab.lastAccessed,
           pinned: tab.pinned,
+          ...(favIconUrl ? { favIconUrl } : {}),
         },
       ];
     });

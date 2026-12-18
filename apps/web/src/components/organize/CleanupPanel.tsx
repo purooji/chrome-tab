@@ -153,7 +153,7 @@ export function CleanupPanel({
                         aria-describedby={`status-${tab.id}`}
                         className="size-5 shrink-0 accent-danger disabled:opacity-40"
                       />
-                      <PresetSiteIcon host={hostOf(tab.url)} />
+                      <PresetSiteIcon host={hostOf(tab.url)} faviconUrl={tab.favIconUrl} />
                       <span className="min-w-0 flex-1">
                         <span
                           className={`block truncate text-sm font-bold ${

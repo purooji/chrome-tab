@@ -17,6 +17,7 @@ type FakeTab = {
   active: boolean;
   pinned: boolean;
   lastAccessed?: number;
+  favIconUrl?: string;
 };
 
 /** 今のウィンドウのタブを持ち、query と remove だけを真似る */
@@ -104,6 +105,22 @@ describe("findReviewCandidates", () => {
     const fake = fakeApi([]);
     await findReviewCandidates(fake.api, "unused", NOW);
     expect(fake.api.tabs.query).toHaveBeenCalledWith({ currentWindow: true });
+  });
+});
+
+describe("findReviewCandidates のファビコン", () => {
+  it("使えるファビコンだけを候補に付ける（#102）", async () => {
+    const { api } = fakeApi([
+      { id: 1, url: "https://a.example/", favIconUrl: "https://a.example/favicon.ico" },
+      { id: 2, url: "https://a.example/", favIconUrl: "https://a.example/favicon.ico" },
+      { id: 3, url: "https://b.example/", favIconUrl: "chrome://favicon/x" },
+      { id: 4, url: "https://b.example/", favIconUrl: "chrome://favicon/x" },
+    ]);
+    const candidates = await findReviewCandidates(api, "duplicates", NOW);
+    expect(candidates.map(({ id, favIconUrl }) => ({ id, favIconUrl }))).toEqual([
+      { id: 2, favIconUrl: "https://a.example/favicon.ico" },
+      { id: 4, favIconUrl: undefined },
+    ]);
   });
 });
 
