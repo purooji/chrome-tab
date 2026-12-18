@@ -94,10 +94,11 @@ describe("dismissPresetSuggestion", () => {
 describe("fetchExtensionSettings", () => {
   it("拡張機能に保存されている設定を受け取る", async () => {
     const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 14 } }));
-    // 守るサイトが無かったころの拡張機能の応答も読める（空として扱う）
+    // 守るサイト・グループの設定が無かったころの拡張機能の応答も読める（空・オフとして扱う）
     await expect(fetchExtensionSettings()).resolves.toEqual({
       unusedTabDays: 14,
       protectedSites: [],
+      groupSimilarTabs: false,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-settings" });
   });
@@ -114,14 +115,18 @@ describe("fetchExtensionSettings", () => {
 
 describe("updateExtensionSettings", () => {
   it("変える項目を送り、保存後の設定を受け取る", async () => {
-    const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 3 } }));
-    await expect(updateExtensionSettings({ unusedTabDays: 3 })).resolves.toEqual({
+    const runtime = stubRuntime(() => ({
+      ok: true,
+      settings: { unusedTabDays: 3, protectedSites: [], groupSimilarTabs: true },
+    }));
+    await expect(updateExtensionSettings({ groupSimilarTabs: true })).resolves.toEqual({
       unusedTabDays: 3,
       protectedSites: [],
+      groupSimilarTabs: true,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
       type: "update-settings",
-      settings: { unusedTabDays: 3 },
+      settings: { groupSimilarTabs: true },
     });
   });
 

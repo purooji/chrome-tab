@@ -71,9 +71,12 @@ async function handleTabRequest(
     case "reopen-tabs":
       await reopenClosedTabs(api, requester, request.tabs);
       return { ok: true };
-    case "sort-similar-tabs":
-      await sortOpenTabs(api, requester);
+    case "sort-similar-tabs": {
+      // 一般設定の「同じサイトをグループにまとめる」（#92）
+      const { groupSimilarTabs } = await loadSettings();
+      await sortOpenTabs(api, requester, groupSimilarTabs);
       return { ok: true };
+    }
     case "activate-tab":
       return (await activateOpenTab(api, requester, request.tabId))
         ? { ok: true }
