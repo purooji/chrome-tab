@@ -44,6 +44,8 @@ export function normalizeForSearch(text: string): string {
 }
 
 type Service = {
+  /** 画面に出す名前（ダッシュボードの「よく開くサイト」で使う） */
+  label: string;
   /** このサービスを指す言葉（normalizeForSearch で比べる） */
   names: string[];
   matches: (url: URL) => boolean;
@@ -58,18 +60,44 @@ const onHost =
 
 /** よく使うサービスの呼び名（タイトルに名前が無いタブも、サービス名で見つかるようにする） */
 const SERVICES: Service[] = [
-  { names: ["スライド", "slides"], matches: onHost("docs.google.com", "/presentation") },
   {
+    label: "Google スライド",
+    names: ["スライド", "slides"],
+    matches: onHost("docs.google.com", "/presentation"),
+  },
+  {
+    label: "Google スプレッドシート",
     names: ["スプレッドシート", "スプシ", "sheets"],
     matches: onHost("docs.google.com", "/spreadsheets"),
   },
-  { names: ["ドキュメント", "docs"], matches: onHost("docs.google.com", "/document") },
-  { names: ["フォーム", "forms"], matches: onHost("docs.google.com", "/forms") },
-  { names: ["ドライブ", "drive"], matches: onHost("drive.google.com") },
-  { names: ["クラスルーム", "classroom"], matches: onHost("classroom.google.com") },
-  { names: ["カレンダー", "calendar"], matches: onHost("calendar.google.com") },
-  { names: ["メール", "gmail"], matches: onHost("mail.google.com") },
-  { names: ["ユーチューブ", "youtube"], matches: onHost("youtube.com"), google: false },
+  {
+    label: "Google ドキュメント",
+    names: ["ドキュメント", "docs"],
+    matches: onHost("docs.google.com", "/document"),
+  },
+  {
+    label: "Google フォーム",
+    names: ["フォーム", "forms"],
+    matches: onHost("docs.google.com", "/forms"),
+  },
+  { label: "Google ドライブ", names: ["ドライブ", "drive"], matches: onHost("drive.google.com") },
+  {
+    label: "Google Classroom",
+    names: ["クラスルーム", "classroom"],
+    matches: onHost("classroom.google.com"),
+  },
+  {
+    label: "Google カレンダー",
+    names: ["カレンダー", "calendar"],
+    matches: onHost("calendar.google.com"),
+  },
+  { label: "Gmail", names: ["メール", "gmail"], matches: onHost("mail.google.com") },
+  {
+    label: "YouTube",
+    names: ["ユーチューブ", "youtube"],
+    matches: onHost("youtube.com"),
+    google: false,
+  },
 ];
 
 /** URLから、そのタブのサービスの呼び名を集める（Googleのサービスは「google○○」でも見つかるよう google を付けた名前も足す） */
@@ -85,6 +113,20 @@ function serviceNames(rawUrl: string): string[] {
       ? service.names
       : service.names.flatMap((name) => [name, `google${name}`]),
   );
+}
+
+/**
+ * URLがよく使うサービスなら、その名前を返す（例：docs.google.com/presentation/… → Google スライド）。
+ * 同じドメインの中でサービスを分けるため（docs.google.com にスライド・ドキュメントなどが入っている）
+ */
+export function serviceLabelOf(rawUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  return SERVICES.find((service) => service.matches(url))?.label ?? null;
 }
 
 /** 検索の言葉に分ける（半角・全角の空白で区切る）。空なら [] */
