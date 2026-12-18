@@ -24,7 +24,6 @@ export type OrganizeState = {
   unusedTabDays: number;
   /** タブを読み込んだ時刻。「○日見ていない」などはこの時刻から数える */
   loadedAt: number;
-  protectedTabIds: ReadonlySet<string>;
   /** いつも守るサイト（拡張機能に保存する。#85） */
   protectedSites: string[];
   /** 「直前の整理を元に戻す」で開き直すタブ。無いときは null */
@@ -36,7 +35,6 @@ let state: OrganizeState = {
   tabs: [],
   unusedTabDays: DEFAULT_UNUSED_TAB_DAYS,
   loadedAt: Date.now(),
-  protectedTabIds: new Set(),
   protectedSites: [],
   undoTabs: null,
 };
@@ -82,15 +80,12 @@ async function load() {
       return;
     }
     const now = Date.now();
-    const ids = new Set(result.tabs.map((tab) => String(tab.id)));
     setState({
       status: "ready",
       tabs: result.tabs.map((tab) => toOpenTab(tab, now)),
       unusedTabDays: result.unusedTabDays,
       protectedSites: result.protectedSites,
       loadedAt: now,
-      // 閉じられたタブの「守る」は外す
-      protectedTabIds: new Set([...state.protectedTabIds].filter((id) => ids.has(id))),
     });
   } catch (error) {
     if (current !== loadCount) return;
@@ -122,6 +117,11 @@ function watch() {
       window.removeEventListener("focus", reloadWhenVisible);
     }
   };
+}
+
+/** いまの状態（テストで、保存のあとの状態を確かめるために使う） */
+export function getOrganizeState(): OrganizeState {
+  return state;
 }
 
 /** タブの整理の状態。使っている間は、拡張機能からタブを読み込み、ページに戻るたびに読み直す */
@@ -205,17 +205,10 @@ export const organizeActions = {
     await activateBrowserTab(Number(id));
   },
 
-  toggleProtectTab(id: string) {
-    const next = new Set(state.protectedTabIds);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    setState({ protectedTabIds: next });
-  },
-
-  /** いつも守るサイトに足して、拡張機能に保存する */
+  /**
+   * いつも守るサイトに足して、拡張機能に保存する（「＋ サイトを追加」と、開いているタブの「守る」。#104）。
+   * 保存できなかったら画面を元に戻して投げる
+   */
   async addProtectedSite(host: string): Promise<void> {
     if (state.protectedSites.includes(host)) return;
     await saveProtectedSites([...state.protectedSites, host]);

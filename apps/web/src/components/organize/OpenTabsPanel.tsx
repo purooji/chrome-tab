@@ -2,7 +2,7 @@ import { ArrowUpRight, ChevronDown, Layers, Search, Shield, ShieldCheck } from "
 import { useState } from "react";
 import { PresetSiteIcon } from "../presets/PresetSiteIcon";
 import { hostOf } from "../presets/site";
-import { filterTabs, formatLastViewed, groupBySite, sortByRecent } from "./tabs";
+import { filterTabs, formatLastViewed, groupBySite, protectableSiteOf, sortByRecent } from "./tabs";
 import type { OpenTab } from "./types";
 
 /** サイトごとの表示で、最初に出すサイトの数（残りはたたむ） */
@@ -10,10 +10,12 @@ const COLLAPSED_SITES = 3;
 
 type OpenTabsPanelProps = {
   tabs: OpenTab[];
-  protectedTabIds: ReadonlySet<string>;
   protectedSites: string[];
   now: number;
-  onToggleProtect: (id: string) => void;
+  /** 拡張機能に頼んでいる間（「守る」を押せない） */
+  busy: boolean;
+  /** 「守る」を押したとき。そのタブのサイトを、いつも守るサイトに保存する（#104） */
+  onProtectSite: (host: string) => void;
   onSortSimilar: () => void;
   /** 「開く」を押したとき。そのタブに切り替える */
   onOpen: (tab: OpenTab) => void;
@@ -23,18 +25,19 @@ type RowProps = {
   tab: OpenTab;
   now: number;
   protectedBySite: boolean;
-  protectedByTab: boolean;
-  onToggleProtect: () => void;
+  busy: boolean;
+  onProtectSite: (host: string) => void;
   onOpen: () => void;
 };
 
-function TabRow({ tab, now, protectedBySite, protectedByTab, onToggleProtect, onOpen }: RowProps) {
+function TabRow({ tab, now, protectedBySite, busy, onProtectSite, onOpen }: RowProps) {
   const host = hostOf(tab.url);
-  const isProtectedTab = protectedBySite || protectedByTab;
+  // 守れるのは http / https のページだけ（chrome:// や file:// などは、いつも守るサイトに入れられない）
+  const site = protectableSiteOf(tab.url);
   return (
     <li
       className={`flex min-h-15 items-center gap-3 border-t border-line px-4 py-2 ${
-        isProtectedTab ? "bg-brand-soft/40" : "bg-white"
+        protectedBySite ? "bg-brand-soft/40" : "bg-white"
       }`}
     >
       <PresetSiteIcon host={host} />
@@ -45,23 +48,31 @@ function TabRow({ tab, now, protectedBySite, protectedByTab, onToggleProtect, on
       <p className="shrink-0 text-[13px] text-muted">{formatLastViewed(tab.lastViewedAt, now)}</p>
       <button
         type="button"
-        onClick={onToggleProtect}
-        disabled={protectedBySite}
-        aria-pressed={isProtectedTab}
-        aria-label={`${tab.title}を${isProtectedTab ? "守るのをやめる" : "守る"}`}
-        title={protectedBySite ? "いつも守るサイトのタブです" : undefined}
+        onClick={() => {
+          if (site) onProtectSite(site);
+        }}
+        disabled={protectedBySite || !site || busy}
+        aria-pressed={protectedBySite}
+        aria-label={`${tab.title}のサイトを、いつも守るサイトにする`}
+        title={
+          protectedBySite
+            ? "いつも守るサイトのタブです。やめるときは「いつも守るサイト」の一覧で × を押します"
+            : site
+              ? `${site} を、いつも守るサイトにします`
+              : "このタブは守れません（http / https のページだけ守れます）"
+        }
         className={`flex h-8.5 w-30 shrink-0 items-center justify-center gap-1.5 rounded-lg border text-[13px] font-bold ${
-          isProtectedTab
+          protectedBySite
             ? "border-brand-line bg-brand-soft text-brand-dark"
-            : "border-line bg-white text-ink hover:bg-canvas"
+            : "border-line bg-white text-ink hover:bg-canvas disabled:opacity-50"
         } disabled:cursor-default`}
       >
-        {isProtectedTab ? (
+        {protectedBySite ? (
           <ShieldCheck size={15} aria-hidden="true" />
         ) : (
           <Shield size={15} aria-hidden="true" />
         )}
-        {isProtectedTab ? "守っています" : "守る"}
+        {protectedBySite ? "守っています" : "守る"}
       </button>
       <button
         type="button"
@@ -79,10 +90,10 @@ function TabRow({ tab, now, protectedBySite, protectedByTab, onToggleProtect, on
 /** 「開いているタブ」の中身。検索・並べ方の切り替え・守る・似たタブを並べる */
 export function OpenTabsPanel({
   tabs,
-  protectedTabIds,
   protectedSites,
   now,
-  onToggleProtect,
+  busy,
+  onProtectSite,
   onSortSimilar,
   onOpen,
 }: OpenTabsPanelProps) {
@@ -99,8 +110,8 @@ export function OpenTabsPanel({
       tab={tab}
       now={now}
       protectedBySite={protectedSites.includes(hostOf(tab.url))}
-      protectedByTab={protectedTabIds.has(tab.id)}
-      onToggleProtect={() => onToggleProtect(tab.id)}
+      busy={busy}
+      onProtectSite={onProtectSite}
       onOpen={() => onOpen(tab)}
     />
   );

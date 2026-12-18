@@ -32,7 +32,6 @@ export function OrganizePage({ view }: OrganizePageProps) {
     tabs,
     unusedTabDays,
     loadedAt: now,
-    protectedTabIds,
     protectedSites,
     undoTabs,
   } = useOrganizeState();
@@ -40,7 +39,7 @@ export function OrganizePage({ view }: OrganizePageProps) {
   // 拡張機能に頼んでいる間は、ほかの操作を押せないようにする
   const [busy, setBusy] = useState(false);
 
-  const rules = { tabIds: protectedTabIds, sites: protectedSites };
+  const rules = { sites: protectedSites };
   const isTabProtected = (tab: OpenTab) => isProtected(tab, rules);
   const counts = countTabs(tabs, now, unusedTabDays, rules);
 
@@ -141,10 +140,10 @@ export function OrganizePage({ view }: OrganizePageProps) {
           <>
             <OpenTabsPanel
               tabs={tabs}
-              protectedTabIds={protectedTabIds}
               protectedSites={protectedSites}
               now={now}
-              onToggleProtect={organizeActions.toggleProtectTab}
+              busy={busy}
+              onProtectSite={(host) => void handleAddSite(host)}
               onSortSimilar={() => void handleSortSimilar()}
               onOpen={(tab) => void handleOpen(tab)}
             />
