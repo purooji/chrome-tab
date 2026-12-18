@@ -90,7 +90,7 @@ describe("handleExternalMessage", () => {
   it("一般設定を読む（保存前は、はじめの値）", async () => {
     expect(await handleExternalMessage({ type: "get-settings" }, WEB, db)).toEqual({
       ok: true,
-      settings: { unusedTabDays: 7, protectedSites: [] },
+      settings: { unusedTabDays: 7, protectedSites: [], groupSimilarTabs: false, viewMinutes: 1 },
     });
   });
 
@@ -101,8 +101,16 @@ describe("handleExternalMessage", () => {
         WEB,
         db,
       ),
-    ).toEqual({ ok: true, settings: { unusedTabDays: 14, protectedSites: [] } });
-    expect(await loadSettings()).toEqual({ unusedTabDays: 14, protectedSites: [] });
+    ).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 14, protectedSites: [], groupSimilarTabs: false, viewMinutes: 1 },
+    });
+    expect(await loadSettings()).toEqual({
+      unusedTabDays: 14,
+      protectedSites: [],
+      groupSimilarTabs: false,
+      viewMinutes: 1,
+    });
   });
 
   it("いつも守るサイトを保存しても、日数はそのまま", async () => {
@@ -117,7 +125,28 @@ describe("handleExternalMessage", () => {
         WEB,
         db,
       ),
-    ).toEqual({ ok: true, settings: { unusedTabDays: 3, protectedSites: ["mail.google.com"] } });
+    ).toEqual({
+      ok: true,
+      settings: {
+        unusedTabDays: 3,
+        protectedSites: ["mail.google.com"],
+        groupSimilarTabs: false,
+        viewMinutes: 1,
+      },
+    });
+  });
+
+  it("グループにまとめる設定を保存できる", async () => {
+    expect(
+      await handleExternalMessage(
+        { type: "update-settings", settings: { groupSimilarTabs: true, viewMinutes: 1 } },
+        WEB,
+        db,
+      ),
+    ).toEqual({
+      ok: true,
+      settings: { unusedTabDays: 7, protectedSites: [], groupSimilarTabs: true, viewMinutes: 1 },
+    });
   });
 
   it.each([
@@ -177,11 +206,23 @@ describe("handleExternalMessage", () => {
 
     it("閉じたタブの情報を返す", async () => {
       expect(
-        await handleExternalMessage({ type: "close-tabs", tabIds: [2] }, FROM_TAB, db, tabsApi()),
+        await handleExternalMessage(
+          { type: "close-tabs", tabs: [{ id: 2, url: "https://a.example/" }] },
+          FROM_TAB,
+          db,
+          tabsApi(),
+        ),
       ).toEqual({
         ok: true,
         closed: [{ url: "https://a.example/", windowId: 10, index: 1, groupId: -1 }],
+        skipped: 0,
       });
+    });
+
+    it("URLの無い古い形の close-tabs は受け付けない", async () => {
+      expect(
+        await handleExternalMessage({ type: "close-tabs", tabIds: [2] }, FROM_TAB, db, tabsApi()),
+      ).toEqual(expect.objectContaining({ ok: false }));
     });
 
     it("設定ページのタブが分からないときはエラーを返す", async () => {

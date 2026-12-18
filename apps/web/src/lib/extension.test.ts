@@ -94,10 +94,12 @@ describe("dismissPresetSuggestion", () => {
 describe("fetchExtensionSettings", () => {
   it("拡張機能に保存されている設定を受け取る", async () => {
     const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 14 } }));
-    // 守るサイトが無かったころの拡張機能の応答も読める（空として扱う）
+    // 守るサイト・グループの設定が無かったころの拡張機能の応答も読める（空・オフとして扱う）
     await expect(fetchExtensionSettings()).resolves.toEqual({
       unusedTabDays: 14,
       protectedSites: [],
+      groupSimilarTabs: false,
+      viewMinutes: 1,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-settings" });
   });
@@ -114,14 +116,21 @@ describe("fetchExtensionSettings", () => {
 
 describe("updateExtensionSettings", () => {
   it("変える項目を送り、保存後の設定を受け取る", async () => {
-    const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 3 } }));
-    await expect(updateExtensionSettings({ unusedTabDays: 3 })).resolves.toEqual({
+    const runtime = stubRuntime(() => ({
+      ok: true,
+      settings: { unusedTabDays: 3, protectedSites: [], groupSimilarTabs: true, viewMinutes: 1 },
+    }));
+    await expect(
+      updateExtensionSettings({ groupSimilarTabs: true, viewMinutes: 1 }),
+    ).resolves.toEqual({
       unusedTabDays: 3,
       protectedSites: [],
+      groupSimilarTabs: true,
+      viewMinutes: 1,
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
       type: "update-settings",
-      settings: { unusedTabDays: 3 },
+      settings: { groupSimilarTabs: true, viewMinutes: 1 },
     });
   });
 
@@ -161,10 +170,22 @@ describe("タブの整理", () => {
     await expect(fetchOpenTabs()).resolves.toBeNull();
   });
 
-  it("閉じるタブのIDを送り、開き直すための情報を受け取る", async () => {
-    const runtime = stubRuntime(() => ({ ok: true, closed: [closed] }));
-    await expect(closeBrowserTabs([2])).resolves.toEqual([closed]);
-    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "close-tabs", tabIds: [2] });
+  it("閉じるタブのIDとURLを送り、開き直すための情報と閉じなかった数を受け取る", async () => {
+    const runtime = stubRuntime(() => ({ ok: true, closed: [closed], skipped: 1 }));
+    const tabs = [
+      { id: 2, url: "https://a.example/" },
+      { id: 3, url: "https://b.example/" },
+    ];
+    await expect(closeBrowserTabs(tabs)).resolves.toEqual({ closed: [closed], skipped: 1 });
+    expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "close-tabs", tabs });
+  });
+
+  it("閉じなかった数が無い返事（古い拡張機能）は 0 とみなす", async () => {
+    stubRuntime(() => ({ ok: true, closed: [closed] }));
+    await expect(closeBrowserTabs([{ id: 2, url: "https://a.example/" }])).resolves.toEqual({
+      closed: [closed],
+      skipped: 0,
+    });
   });
 
   it("開き直す・並べ替える・切り替えるを頼む", async () => {
@@ -181,7 +202,9 @@ describe("タブの整理", () => {
 
   it("拡張機能がエラーを返したら、そのメッセージで失敗する", async () => {
     stubRuntime(() => ({ ok: false, error: "タブを閉じられませんでした" }));
-    await expect(closeBrowserTabs([2])).rejects.toThrow("タブを閉じられませんでした");
+    await expect(closeBrowserTabs([{ id: 2, url: "https://a.example/" }])).rejects.toThrow(
+      "タブを閉じられませんでした",
+    );
   });
 
   it("拡張機能に接続できなければ失敗する", async () => {
