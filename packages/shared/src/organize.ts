@@ -56,12 +56,13 @@ export type ActivateTabRequest = z.infer<typeof activateTabRequestSchema>;
 
 const errorResponseSchema = z.object({ ok: z.literal(false), error: z.string() });
 
-/** 開いているタブと、「見ていないタブ」とみなす日数（一般設定） */
+/** 開いているタブと、「見ていないタブ」とみなす日数・いつも守るサイト（一般設定） */
 export const openTabsResponseSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),
     tabs: z.array(browserTabSchema),
     unusedTabDays: z.number().int().min(1),
+    protectedSites: z.array(z.string()).default([]),
   }),
   errorResponseSchema,
 ]);

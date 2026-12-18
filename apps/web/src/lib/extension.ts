@@ -163,12 +163,13 @@ async function request<T extends { ok: boolean }>(
 }
 
 /**
- * このページを開いているウィンドウのタブ（このページ自身は除く）と、「見ていないタブ」とみなす日数を受け取る。
+ * このページを開いているウィンドウのタブ（このページ自身は除く）と、「見ていないタブ」とみなす日数・いつも守るサイトを受け取る。
  * 拡張機能が入っていない（Chrome以外のブラウザを含む）ときは null。
  */
 export async function fetchOpenTabs(): Promise<{
   tabs: BrowserTab[];
   unusedTabDays: number;
+  protectedSites: string[];
 } | null> {
   const message: GetOpenTabsRequest = { type: "get-open-tabs" };
   const response = await send(message, extensionId());
@@ -182,7 +183,8 @@ export async function fetchOpenTabs(): Promise<{
   if (!parsed.data.ok) {
     throw new Error(parsed.data.error);
   }
-  return { tabs: parsed.data.tabs, unusedTabDays: parsed.data.unusedTabDays };
+  const { tabs, unusedTabDays, protectedSites } = parsed.data;
+  return { tabs, unusedTabDays, protectedSites };
 }
 
 /** タブを閉じる。「元に戻す」で開き直すための情報を返す */

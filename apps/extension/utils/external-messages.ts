@@ -60,11 +60,11 @@ async function handleTabRequest(
 ): Promise<OpenTabsResponse | CloseTabsResponse | TabActionResponse> {
   switch (request.type) {
     case "get-open-tabs": {
-      const [tabs, { unusedTabDays }] = await Promise.all([
+      const [tabs, { unusedTabDays, protectedSites }] = await Promise.all([
         listOpenTabs(api, requester),
         loadSettings(),
       ]);
-      return { ok: true, tabs, unusedTabDays };
+      return { ok: true, tabs, unusedTabDays, protectedSites };
     }
     case "close-tabs":
       return { ok: true, closed: await closeOpenTabs(api, requester, request.tabIds) };

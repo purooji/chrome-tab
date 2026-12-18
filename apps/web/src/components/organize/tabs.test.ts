@@ -81,6 +81,19 @@ describe("isProtected", () => {
     expect(isProtected(t, { tabIds: new Set(), sites: ["google.com"] })).toBe(false);
   });
 
+  it("件数には、守っているタブを数えない", () => {
+    const tabs = [
+      tab("m1", "https://mail.google.com/", 0),
+      tab("m2", "https://mail.google.com/", 1000),
+      tab("d1", "https://docs.google.com/", 0),
+      tab("d2", "https://docs.google.com/", 1000),
+    ];
+    expect(countTabs(tabs, now).duplicates).toBe(2);
+    expect(
+      countTabs(tabs, now, 7, { tabIds: new Set(), sites: ["mail.google.com"] }).duplicates,
+    ).toBe(1);
+  });
+
   it("ピン留めのタブは守られる", () => {
     expect(isProtected({ ...t, pinned: true }, { tabIds: new Set(), sites: [] })).toBe(true);
   });

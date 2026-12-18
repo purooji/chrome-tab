@@ -1,10 +1,7 @@
+import { siteOf } from "@tab-tidy/shared";
 /** URLからドメインを取り出す（先頭の www. は省く）。URLとして読めないときはそのまま返す */
 export function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+  return siteOf(url) ?? url;
 }
 
 // サイトのアイコンの色。同じドメインはいつも同じ色になるよう、ドメインから決める

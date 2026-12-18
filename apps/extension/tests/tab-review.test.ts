@@ -83,6 +83,23 @@ describe("findReviewCandidates", () => {
     ]);
   });
 
+  it("いつも守るサイトのタブは、重複でも未使用でも候補にしない", async () => {
+    const MAIL = "https://mail.google.com/mail/u/0";
+    const fake = fakeApi([
+      { id: 1, url: MAIL, lastAccessed: old },
+      { id: 2, url: MAIL, lastAccessed: old },
+      { id: 3, url: A, lastAccessed: old },
+      { id: 4, url: A, lastAccessed: old },
+    ]);
+    const sites = ["mail.google.com"];
+    expect(
+      (await findReviewCandidates(fake.api, "duplicates", NOW, 7, sites)).map(({ id }) => id),
+    ).toEqual([4]);
+    expect(
+      (await findReviewCandidates(fake.api, "unused", NOW, 7, sites)).map(({ id }) => id),
+    ).toEqual([3, 4]);
+  });
+
   it("今のウィンドウのタブだけを見る", async () => {
     const fake = fakeApi([]);
     await findReviewCandidates(fake.api, "unused", NOW);

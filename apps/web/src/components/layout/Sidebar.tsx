@@ -118,8 +118,10 @@ type SidebarProps = {
 export function Sidebar({ currentPage }: SidebarProps) {
   const currentSection = sectionOf(currentPage);
   // 件数はタブの整理と同じ状態から数える（ページで閉じると、ここの数も変わる）
-  const { tabs, loadedAt, unusedTabDays } = useOrganizeState();
-  const navItems = buildNavItems(countTabs(tabs, loadedAt, unusedTabDays));
+  const { tabs, loadedAt, unusedTabDays, protectedTabIds, protectedSites } = useOrganizeState();
+  const navItems = buildNavItems(
+    countTabs(tabs, loadedAt, unusedTabDays, { tabIds: protectedTabIds, sites: protectedSites }),
+  );
 
   return (
     <aside className="flex w-62.5 shrink-0 flex-col border-r border-line bg-sidebar px-3 pt-5 pb-5">

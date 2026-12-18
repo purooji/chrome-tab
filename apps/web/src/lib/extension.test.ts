@@ -94,7 +94,11 @@ describe("dismissPresetSuggestion", () => {
 describe("fetchExtensionSettings", () => {
   it("拡張機能に保存されている設定を受け取る", async () => {
     const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 14 } }));
-    await expect(fetchExtensionSettings()).resolves.toEqual({ unusedTabDays: 14 });
+    // 守るサイトが無かったころの拡張機能の応答も読める（空として扱う）
+    await expect(fetchExtensionSettings()).resolves.toEqual({
+      unusedTabDays: 14,
+      protectedSites: [],
+    });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-settings" });
   });
 
@@ -113,6 +117,7 @@ describe("updateExtensionSettings", () => {
     const runtime = stubRuntime(() => ({ ok: true, settings: { unusedTabDays: 3 } }));
     await expect(updateExtensionSettings({ unusedTabDays: 3 })).resolves.toEqual({
       unusedTabDays: 3,
+      protectedSites: [],
     });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({
       type: "update-settings",
@@ -137,9 +142,18 @@ describe("タブの整理", () => {
   };
   const closed = { url: "https://a.example/", windowId: 10, index: 1, groupId: -1 };
 
-  it("開いているタブと、見ていないタブとみなす日数を受け取る", async () => {
-    const runtime = stubRuntime(() => ({ ok: true, tabs: [browserTab], unusedTabDays: 14 }));
-    await expect(fetchOpenTabs()).resolves.toEqual({ tabs: [browserTab], unusedTabDays: 14 });
+  it("開いているタブと、見ていないタブとみなす日数・守るサイトを受け取る", async () => {
+    const runtime = stubRuntime(() => ({
+      ok: true,
+      tabs: [browserTab],
+      unusedTabDays: 14,
+      protectedSites: ["mail.google.com"],
+    }));
+    await expect(fetchOpenTabs()).resolves.toEqual({
+      tabs: [browserTab],
+      unusedTabDays: 14,
+      protectedSites: ["mail.google.com"],
+    });
     expect(runtime.sendMessage.mock.calls[0]?.[1]).toEqual({ type: "get-open-tabs" });
   });
 

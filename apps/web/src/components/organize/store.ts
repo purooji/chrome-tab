@@ -7,6 +7,7 @@ import {
   fetchOpenTabs,
   reopenBrowserTabs,
   sortBrowserTabs,
+  updateExtensionSettings,
 } from "../../lib/extension";
 import type { OpenTab } from "./types";
 
@@ -24,6 +25,7 @@ export type OrganizeState = {
   /** タブを読み込んだ時刻。「○日見ていない」などはこの時刻から数える */
   loadedAt: number;
   protectedTabIds: ReadonlySet<string>;
+  /** いつも守るサイト（拡張機能に保存する。#85） */
   protectedSites: string[];
   /** 「直前の整理を元に戻す」で開き直すタブ。無いときは null */
   undoTabs: ClosedTab[] | null;
@@ -85,6 +87,7 @@ async function load() {
       status: "ready",
       tabs: result.tabs.map((tab) => toOpenTab(tab, now)),
       unusedTabDays: result.unusedTabDays,
+      protectedSites: result.protectedSites,
       loadedAt: now,
       // 閉じられたタブの「守る」は外す
       protectedTabIds: new Set([...state.protectedTabIds].filter((id) => ids.has(id))),
@@ -125,6 +128,19 @@ function watch() {
 export function useOrganizeState(): OrganizeState {
   useEffect(watch, []);
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** 画面には先に出し、保存できなかったら元に戻して投げる */
+async function saveProtectedSites(next: string[]): Promise<void> {
+  const before = state.protectedSites;
+  setState({ protectedSites: next });
+  try {
+    const saved = await updateExtensionSettings({ protectedSites: next });
+    setState({ protectedSites: saved.protectedSites });
+  } catch (error) {
+    setState({ protectedSites: before });
+    throw error;
+  }
 }
 
 /** ページのタブID（文字列）を、拡張機能のタブID（数値）に戻す */
@@ -187,13 +203,14 @@ export const organizeActions = {
     setState({ protectedTabIds: next });
   },
 
-  addProtectedSite(host: string) {
-    if (!state.protectedSites.includes(host)) {
-      setState({ protectedSites: [...state.protectedSites, host] });
-    }
+  /** いつも守るサイトに足して、拡張機能に保存する */
+  async addProtectedSite(host: string): Promise<void> {
+    if (state.protectedSites.includes(host)) return;
+    await saveProtectedSites([...state.protectedSites, host]);
   },
 
-  removeProtectedSite(host: string) {
-    setState({ protectedSites: state.protectedSites.filter((site) => site !== host) });
+  /** いつも守るサイトから外して、拡張機能に保存する */
+  async removeProtectedSite(host: string): Promise<void> {
+    await saveProtectedSites(state.protectedSites.filter((site) => site !== host));
   },
 };

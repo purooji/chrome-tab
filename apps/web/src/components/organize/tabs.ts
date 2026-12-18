@@ -109,15 +109,21 @@ export function toSiteHost(input: string): string | null {
   }
 }
 
-/** サイドバーと上のカードに出す件数 */
+/**
+ * サイドバーと上のカードに出す件数。重複・見ていないタブは、閉じる候補の数（守っているタブは数えない。
+ * ポップアップの「重複を削除」「未使用を削除」と同じ数え方）
+ */
 export function countTabs(
   tabs: readonly OpenTab[],
   now: number,
   days: number = DEFAULT_UNUSED_TAB_DAYS,
+  rules: ProtectionRules = { tabIds: new Set(), sites: [] },
 ) {
+  const closable = (list: readonly OpenTab[]) =>
+    list.filter((tab) => !isProtected(tab, rules)).length;
   return {
     open: tabs.length,
-    duplicates: duplicateCloseCandidates(findDuplicateGroups(tabs)).length,
-    unused: findUnusedTabs(tabs, now, days).length,
+    duplicates: closable(duplicateCloseCandidates(findDuplicateGroups(tabs))),
+    unused: closable(findUnusedTabs(tabs, now, days)),
   };
 }

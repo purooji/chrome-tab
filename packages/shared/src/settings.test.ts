@@ -4,7 +4,24 @@ import { DEFAULT_EXTENSION_SETTINGS, parseExtensionSettings } from "./settings";
 
 describe("parseExtensionSettings", () => {
   it("保存された値を読む", () => {
-    expect(parseExtensionSettings({ unusedTabDays: 14 })).toEqual({ unusedTabDays: 14 });
+    expect(parseExtensionSettings({ unusedTabDays: 14 })).toEqual({
+      unusedTabDays: 14,
+      protectedSites: [],
+    });
+    expect(
+      parseExtensionSettings({ unusedTabDays: 3, protectedSites: ["mail.google.com"] }),
+    ).toEqual({ unusedTabDays: 3, protectedSites: ["mail.google.com"] });
+  });
+
+  it("壊れている項目だけ、はじめの値にする", () => {
+    expect(parseExtensionSettings({ unusedTabDays: 14, protectedSites: "x" })).toEqual({
+      unusedTabDays: 14,
+      protectedSites: [],
+    });
+    expect(parseExtensionSettings({ unusedTabDays: "7", protectedSites: ["a.example"] })).toEqual({
+      unusedTabDays: 7,
+      protectedSites: ["a.example"],
+    });
   });
 
   it("無い・壊れているときは、はじめの値にする", () => {
@@ -23,7 +40,22 @@ describe("externalRequestSchema（一般設定）", () => {
     ).toBe(true);
   });
 
+  it("守るサイトを変えるメッセージを受け付ける", () => {
+    expect(
+      externalRequestSchema.safeParse({
+        type: "update-settings",
+        settings: { protectedSites: ["mail.google.com"] },
+      }).success,
+    ).toBe(true);
+  });
+
   it("おかしな値は受け付けない", () => {
+    expect(
+      externalRequestSchema.safeParse({
+        type: "update-settings",
+        settings: { protectedSites: Array.from({ length: 101 }, (_, i) => `s${i}.example`) },
+      }).success,
+    ).toBe(false);
     expect(
       externalRequestSchema.safeParse({ type: "update-settings", settings: { unusedTabDays: -1 } })
         .success,

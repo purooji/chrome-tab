@@ -9,20 +9,37 @@ export const UNUSED_TAB_DAY_OPTIONS = [3, 7, 14, 30] as const;
 /** 何日表示していなければ「見ていないタブ」とみなすか（はじめの値） */
 export const DEFAULT_UNUSED_TAB_DAYS = 7;
 
+/** 「いつも守るサイト」に入れられる数 */
+export const MAX_PROTECTED_SITES = 100;
+
+const unusedTabDaysSchema = z.number().int().min(1).max(365);
+
+/** いつも守るサイト（ドメイン。www. は付けない）。ここのサイトのタブは、整理しても閉じない（#85） */
+const protectedSitesSchema = z.array(z.string().min(1).max(253)).max(MAX_PROTECTED_SITES);
+
 export const extensionSettingsSchema = z.object({
-  unusedTabDays: z.number().int().min(1).max(365),
+  unusedTabDays: unusedTabDaysSchema,
+  // 守るサイトが無かったころの拡張機能の応答も読めるよう、無ければ空にする
+  protectedSites: protectedSitesSchema.default([]),
 });
 
 export type ExtensionSettings = z.infer<typeof extensionSettingsSchema>;
 
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
   unusedTabDays: DEFAULT_UNUSED_TAB_DAYS,
+  protectedSites: [],
 };
 
-/** 保存された値を読む。壊れている・古い形のときは、はじめの値で埋める */
+/** 保存された値を読む。壊れている・古い形の項目は、その項目だけはじめの値にする */
 export function parseExtensionSettings(value: unknown): ExtensionSettings {
-  const parsed = extensionSettingsSchema.partial().safeParse(value);
-  return { ...DEFAULT_EXTENSION_SETTINGS, ...(parsed.success ? parsed.data : {}) };
+  const stored =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const days = unusedTabDaysSchema.safeParse(stored.unusedTabDays);
+  const sites = protectedSitesSchema.safeParse(stored.protectedSites);
+  return {
+    unusedTabDays: days.success ? days.data : DEFAULT_EXTENSION_SETTINGS.unusedTabDays,
+    protectedSites: sites.success ? sites.data : DEFAULT_EXTENSION_SETTINGS.protectedSites,
+  };
 }
 
 export const getSettingsRequestSchema = z.object({
@@ -32,7 +49,10 @@ export const getSettingsRequestSchema = z.object({
 export const updateSettingsRequestSchema = z.object({
   type: z.literal("update-settings"),
   /** 変える項目だけを送る */
-  settings: extensionSettingsSchema.partial(),
+  settings: z.object({
+    unusedTabDays: unusedTabDaysSchema.optional(),
+    protectedSites: protectedSitesSchema.optional(),
+  }),
 });
 
 export type GetSettingsRequest = z.infer<typeof getSettingsRequestSchema>;
