@@ -8,7 +8,6 @@ import {
   LogIn,
   type LucideIcon,
   Pencil,
-  Search,
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -37,6 +36,7 @@ import AccountMenu from "./AccountMenu";
 import DuplicateReviewDialog from "./DuplicateReviewDialog";
 import PopupToast, { type PopupToastState } from "./PopupToast";
 import PresetPager, { PageArrows } from "./PresetPager";
+import TabSearch from "./TabSearch";
 
 type Tab = Browser.tabs.Tab;
 
@@ -136,6 +136,8 @@ export default function App() {
   const [toast, setToast] = useState<PopupToastState | null>(null);
   // 読み込むまでは「やることがない」扱いにしない（チェックが一瞬出てしまうため）
   const [summary, setSummary] = useState<TabSummary | null>(null);
+  // 検索欄に言葉が入っている間は、検索結果だけを出す
+  const [searching, setSearching] = useState(false);
 
   const refreshSummary = useCallback(async () => {
     try {
@@ -384,20 +386,10 @@ export default function App() {
         ) : null}
       </header>
 
-      {/* 検索はまだ仮置き（押せない）なので、ストア向けの版では出さない */}
-      {WEB_FEATURES_ENABLED ? (
-        <label className="search-box">
-          <Search size={17} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="タイトル・URLで検索"
-            placeholder="タイトル・URLで検索"
-            disabled
-          />
-        </label>
-      ) : null}
+      {/* タブの検索は拡張機能の中だけで完結するので、ストア向けの版でも出す */}
+      <TabSearch onSearchingChange={setSearching} />
 
-      <div className="actions">
+      <div className="actions" hidden={searching}>
         <ActionTile
           icon={Sparkles}
           label="整理する"
@@ -438,7 +430,11 @@ export default function App() {
           onClick={() => void reviewTabs("unused")}
         />
       </div>
-      <p role="status" className="action-message" hidden={!actionMessage || review !== null}>
+      <p
+        role="status"
+        className="action-message"
+        hidden={searching || !actionMessage || review !== null}
+      >
         {actionMessage}
       </p>
 
@@ -467,7 +463,7 @@ export default function App() {
       )}
 
       {/* プリセットとログイン・Webの設定ページは、Webアプリを公開するまで出さない（utils/release.ts） */}
-      {WEB_FEATURES_ENABLED ? (
+      {WEB_FEATURES_ENABLED && !searching ? (
         <>
           <section aria-labelledby="presets-heading">
             <div className="section-heading">
