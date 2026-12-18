@@ -1,15 +1,93 @@
 import {
+  type CloseTabsResponse,
   type DismissPresetSuggestionResponse,
+  type ExternalRequest,
   externalRequestSchema,
   type GetPresetSuggestionsResponse,
+  type OpenTabsResponse,
   type SettingsResponse,
+  type TabActionResponse,
 } from "@tab-tidy/shared";
+import { browser } from "wxt/browser";
+import {
+  activateOpenTab,
+  closeOpenTabs,
+  listOpenTabs,
+  type OrganizeTabsApi,
+  type RequesterTab,
+  reopenClosedTabs,
+  sortOpenTabs,
+} from "./organize-tabs";
 import { dismissSuggestion, loadPresetSuggestions } from "./preset-suggestion-store";
 import { loadSettings, saveSettings } from "./settings-store";
 import type { UsageLogDb } from "./usage-log/db";
 import { isWebAppOrigin } from "./web-app-origins";
 
-type ExternalSender = { origin?: string; url?: string };
+type ExternalSender = { origin?: string; url?: string; tab?: { id?: number; windowId?: number } };
+
+type ExternalResponse =
+  | GetPresetSuggestionsResponse
+  | DismissPresetSuggestionResponse
+  | SettingsResponse
+  | OpenTabsResponse
+  | CloseTabsResponse
+  | TabActionResponse;
+
+type TabRequest = Extract<
+  ExternalRequest,
+  {
+    type: "get-open-tabs" | "close-tabs" | "reopen-tabs" | "sort-similar-tabs" | "activate-tab";
+  }
+>;
+
+const TAB_REQUEST_TYPES: ReadonlySet<string> = new Set([
+  "get-open-tabs",
+  "close-tabs",
+  "reopen-tabs",
+  "sort-similar-tabs",
+  "activate-tab",
+]);
+
+function isTabRequest(request: ExternalRequest): request is TabRequest {
+  return TAB_REQUEST_TYPES.has(request.type);
+}
+
+/** タブの整理の頼みごとを処理する。失敗したときのメッセージは種類ごとに分ける */
+async function handleTabRequest(
+  request: TabRequest,
+  requester: RequesterTab,
+  api: OrganizeTabsApi,
+): Promise<OpenTabsResponse | CloseTabsResponse | TabActionResponse> {
+  switch (request.type) {
+    case "get-open-tabs": {
+      const [tabs, { unusedTabDays }] = await Promise.all([
+        listOpenTabs(api, requester),
+        loadSettings(),
+      ]);
+      return { ok: true, tabs, unusedTabDays };
+    }
+    case "close-tabs":
+      return { ok: true, closed: await closeOpenTabs(api, requester, request.tabIds) };
+    case "reopen-tabs":
+      await reopenClosedTabs(api, requester, request.tabs);
+      return { ok: true };
+    case "sort-similar-tabs":
+      await sortOpenTabs(api, requester);
+      return { ok: true };
+    case "activate-tab":
+      return (await activateOpenTab(api, requester, request.tabId))
+        ? { ok: true }
+        : { ok: false, error: "タブが見つかりませんでした" };
+  }
+}
+
+const TAB_ERROR_MESSAGES: Record<TabRequest["type"], string> = {
+  "get-open-tabs": "タブを読み込めませんでした",
+  "close-tabs": "タブを閉じられませんでした",
+  "reopen-tabs": "タブを開き直せませんでした",
+  "sort-similar-tabs": "タブを並べ替えられませんでした",
+  "activate-tab": "タブを開けませんでした",
+};
 
 function senderOrigin(sender: ExternalSender): string | undefined {
   if (sender.origin) {
@@ -31,9 +109,8 @@ export function handleExternalMessage(
   message: unknown,
   sender: ExternalSender,
   db: UsageLogDb,
-):
-  | Promise<GetPresetSuggestionsResponse | DismissPresetSuggestionResponse | SettingsResponse>
-  | undefined {
+  tabsApi: OrganizeTabsApi = browser,
+): Promise<ExternalResponse> | undefined {
   // externally_connectable で絞っているが、念のため送信元を確かめる
   if (!isWebAppOrigin(senderOrigin(sender))) {
     return undefined;
@@ -43,6 +120,17 @@ export function handleExternalMessage(
     return Promise.resolve({ ok: false, error: "リクエストの形式が不正です" });
   }
   const request = parsed.data;
+
+  if (isTabRequest(request)) {
+    const { id, windowId } = sender.tab ?? {};
+    if (id === undefined || windowId === undefined) {
+      return Promise.resolve({ ok: false, error: "設定ページのタブが分かりませんでした" });
+    }
+    return handleTabRequest(request, { id, windowId }, tabsApi).catch((error: unknown) => {
+      console.error(TAB_ERROR_MESSAGES[request.type], error);
+      return { ok: false as const, error: TAB_ERROR_MESSAGES[request.type] };
+    });
+  }
 
   if (request.type === "get-preset-suggestions") {
     return loadPresetSuggestions(db, request.existingPresets, request.limit).then(

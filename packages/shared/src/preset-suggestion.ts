@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  activateTabRequestSchema,
+  closeTabsRequestSchema,
+  getOpenTabsRequestSchema,
+  reopenTabsRequestSchema,
+  sortSimilarTabsRequestSchema,
+} from "./organize";
 import { getSettingsRequestSchema, updateSettingsRequestSchema } from "./settings";
 
 // プリセット提案（#43）と、Webアプリ ↔ 拡張機能のメッセージ（#44）。
@@ -35,12 +42,17 @@ export const dismissPresetSuggestionRequestSchema = z.object({
   id: z.string().min(1),
 });
 
-/** Webアプリから拡張機能へのメッセージ（おすすめプリセット・一般設定） */
+/** Webアプリから拡張機能へのメッセージ（おすすめプリセット・一般設定・タブの整理） */
 export const externalRequestSchema = z.discriminatedUnion("type", [
   getPresetSuggestionsRequestSchema,
   dismissPresetSuggestionRequestSchema,
   getSettingsRequestSchema,
   updateSettingsRequestSchema,
+  getOpenTabsRequestSchema,
+  closeTabsRequestSchema,
+  reopenTabsRequestSchema,
+  sortSimilarTabsRequestSchema,
+  activateTabRequestSchema,
 ]);
 
 export type GetPresetSuggestionsRequest = z.infer<typeof getPresetSuggestionsRequestSchema>;

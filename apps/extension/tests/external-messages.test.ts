@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { handleExternalMessage } from "../utils/external-messages";
+import type { OrganizeTabsApi } from "../utils/organize-tabs";
 import { getDismissedSuggestionIds } from "../utils/preset-suggestion-store";
 import { loadSettings } from "../utils/settings-store";
 import { createUsageLogDb, type TabEvent, type UsageLogDb } from "../utils/usage-log/db";
@@ -121,6 +122,65 @@ describe("handleExternalMessage", () => {
       db,
     );
     expect(response).toMatchObject({ ok: true });
+  });
+
+  describe("タブの整理", () => {
+    const FROM_TAB = { ...WEB, tab: { id: 1, windowId: 10 } };
+    const tabsApi = () =>
+      ({
+        tabs: {
+          query: vi.fn(async () => [
+            { id: 1, index: 0, windowId: 10, url: WEB.url, title: "設定", pinned: false },
+            {
+              id: 2,
+              index: 1,
+              windowId: 10,
+              url: "https://a.example/",
+              title: "A",
+              pinned: false,
+              groupId: -1,
+              lastAccessed: 5,
+            },
+          ]),
+          remove: vi.fn(async () => undefined),
+          update: vi.fn(async () => {
+            throw new Error("boom");
+          }),
+        },
+      }) as unknown as OrganizeTabsApi;
+
+    it("開いているタブと、見ていないタブとみなす日数を返す", async () => {
+      expect(
+        await handleExternalMessage({ type: "get-open-tabs" }, FROM_TAB, db, tabsApi()),
+      ).toEqual({
+        ok: true,
+        tabs: [{ id: 2, title: "A", url: "https://a.example/", lastAccessed: 5, pinned: false }],
+        unusedTabDays: 7,
+      });
+    });
+
+    it("閉じたタブの情報を返す", async () => {
+      expect(
+        await handleExternalMessage({ type: "close-tabs", tabIds: [2] }, FROM_TAB, db, tabsApi()),
+      ).toEqual({
+        ok: true,
+        closed: [{ url: "https://a.example/", windowId: 10, index: 1, groupId: -1 }],
+      });
+    });
+
+    it("設定ページのタブが分からないときはエラーを返す", async () => {
+      expect(await handleExternalMessage({ type: "get-open-tabs" }, WEB, db, tabsApi())).toEqual({
+        ok: false,
+        error: "設定ページのタブが分かりませんでした",
+      });
+    });
+
+    it("操作に失敗したら、種類ごとのメッセージでエラーを返す", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(
+        await handleExternalMessage({ type: "activate-tab", tabId: 2 }, FROM_TAB, db, tabsApi()),
+      ).toEqual({ ok: false, error: "タブを開けませんでした" });
+    });
   });
 
   it("形式が不正なメッセージにはエラーを返す", async () => {

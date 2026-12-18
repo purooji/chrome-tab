@@ -40,7 +40,7 @@ export default defineBackground(() => {
 
   registerUsageLog(browser);
 
-  // Webアプリの設定ページから、おすすめプリセットの取得・非表示を受け付ける
+  // Webアプリの設定ページから、おすすめプリセット・一般設定・タブの整理の頼みごとを受け付ける
   const usageLogDb = createUsageLogDb();
   browser.runtime.onMessageExternal.addListener((message: unknown, sender) =>
     handleExternalMessage(message, sender, usageLogDb),
